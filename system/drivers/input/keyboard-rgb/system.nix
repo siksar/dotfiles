@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ pkgs, ... }:
 
 # Klavye aydınlatması — HID LampArray (0x59), tek bölge RGB. WMBD 0xF6 ışığı sürmüyor.
 
@@ -33,19 +33,25 @@ in
     })
   ];
 
-  # Tema köprüsü: renk Stylix base0D'den; oturum başına tek yazma.
+  # Oturum açılışında kayıtlı rengi geri yükler; turuncu ön ayarı yalnız durum dosyası yoksa varsayılan
+  # (eskiden her oturumda `set` seçilen rengi ezip soluk 8aa3bd'ye — beyaz görünür — döndürüyordu).
   # graphical-session.target: hidraw uaccess ACL'i ancak oturum açıkken var.
   systemd.user.services.kbd-rgb-theme = {
-    description = "Klavye RGB rengini Stylix paletine eşitle";
+    description = "Klavye RGB rengini geri yükle";
     wantedBy = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${kbd-rgb}/bin/kbd-rgb set ${config.lib.stylix.colors.base0D}";
+      ExecStart = "${kbd-rgb}/bin/kbd-rgb restore orange";
       RemainAfterExit = true;
     };
   };
+
+  # Uykudan dönüşte firmware beyaz efektine geçer; root post-resume'da yeniden yazar.
+  powerManagement.resumeCommands = ''
+    XDG_STATE_HOME=/home/zixar/.local/state ${kbd-rgb}/bin/kbd-rgb restore || true
+  '';
 
   systemd.user.services."kbd-rgb-anim@" = {
     description = "Klavye RGB animasyonu (%i)";

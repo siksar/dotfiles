@@ -108,30 +108,10 @@ let
   '';
 
   # Hyprland'de tazeleme sabit; VRR fişe bağlı, karar main.lua power_sync()'te.
+  # timeout: soket var ama compositor cevap vermiyorsa asılmasın; oturum yoksa sessizce geçer.
   powerDisplayUserScript = pkgs.writeShellScript "power-display-user" ''
-    # Hyprland: VRR'ı yeniden hesaplat ve çık; cosmic-randr burada kalıcı wlr override bırakırdı.
-    case "''${XDG_CURRENT_DESKTOP:-}" in
-      *Hyprland*)
-        ${pkgs.coreutils}/bin/timeout 5 ${config.programs.hyprland.package}/bin/hyprctl \
-          eval 'power_sync()' >/dev/null 2>&1 || true
-        exit 0
-        ;;
-    esac
-
-    AC=$(cat /sys/class/power_supply/ACAD/online 2>/dev/null || echo 1)
-
-    # timeout: Wayland soketi var ama compositor cevap vermiyorsa sonsuza dek asılmasın.
-    RANDR="${pkgs.coreutils}/bin/timeout 5 ${pkgs.cosmic-randr}/bin/cosmic-randr"
-    # Oturum yoksa (Wayland soketi yok) burada sessizce çık — hata basma.
-    $RANDR list >/dev/null 2>&1 || exit 0
-
-    if [ "$AC" = "0" ]; then
-      HZ=60      # Pil: 60Hz → scanout yükü düşer
-    else
-      HZ=165     # AC: tam yenileme (adaptive-sync'e DOKUNULMUYOR, otomatik kalır)
-    fi
-
-    $RANDR mode eDP-1 2560 1600 --refresh "$HZ" >/dev/null 2>&1 || true
+    ${pkgs.coreutils}/bin/timeout 5 ${config.programs.hyprland.package}/bin/hyprctl \
+      eval 'power_sync()' >/dev/null 2>&1 || true
   '';
 in
 {
@@ -155,10 +135,8 @@ in
   };
 
   systemd.user.services.power-display-user = {
-    description = "AC/BAT ekran tazeleme hızı adaptasyonu (COSMIC)";
-    wantedBy = [ "cosmic-session.target" ];
-    after    = [ "cosmic-session.target" ];
-    partOf   = [ "cosmic-session.target" ];
+    # wantedBy yok: oturum açılışında main.lua kendisi çağırır; burası yalnız fiş değişimi.
+    description = "AC/BAT VRR adaptasyonu (Hyprland)";
     serviceConfig = {
       Type      = "oneshot";
       ExecStart = powerDisplayUserScript;

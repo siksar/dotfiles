@@ -32,10 +32,12 @@ in
     pulse.enable   = true;
 
     # 44.1 kHz başlangıç; içerik geldiğinde graf uygun hıza geçer.
+    # Üst hızlar USB DAC (Kiwi Ears AD1 Pro: 32-bit, 384 kHz'e kadar) için;
+    # dahili ALC245 kulaklık DAC'ı yalnız 48 kHz, orada PipeWire dönüştürür.
     extraConfig.pipewire."10-dac-quality" = {
       "context.properties" = {
         "default.clock.rate" = 44100;
-        "default.clock.allowed-rates" = [ 44100 48000 88200 96000 ];
+        "default.clock.allowed-rates" = [ 44100 48000 88200 96000 176400 192000 352800 384000 ];
       };
     };
 

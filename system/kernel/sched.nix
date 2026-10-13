@@ -14,12 +14,12 @@ let
     ${systemctl} stop game-perf.service
   '';
 
-  # 0xED profil 2 + fan_mode turbo, yalnız AC.
+  # 0xED profil 2 + fan_mode gaming, yalnız AC (turbo çok gürültülü — kullanıcı isteği, 8 Eki 2026).
   gamePerfStart = pkgs.writeShellScript "game-perf-start" ''
     if [ "$(cat /sys/class/power_supply/ACAD/online 2>/dev/null)" = "1" ]; then
-      # Turbo fan: aero_eg61h PECM+0x2C = 0x0C. Yazma tutmazsa -EIO (yutulur: yan etki oyunu engellemez).
+      # Oyun fan eğrisi (gaming). Yazma tutmazsa -EIO (yutulur: yan etki oyunu engellemez).
       F=$(echo /sys/bus/wmi/devices/ABBC0F75-*/fan_mode)
-      [ -w "$F" ] && echo turbo > "$F"
+      [ -w "$F" ] && echo gaming > "$F"
       # PPD varsayılan balanced (GPU-öncelik): performance CPU STAPM'ini yükseltip ortak Dynamic Boost
       # bütçesini yer, dGPU ~30W'a düşer. GR_CPUMAX=1 işaret dosyasıyla performance.
       ${uidZixar}
@@ -126,7 +126,7 @@ in
   # İki otorite: aynı anda ikisini koşturma.
   systemd.services.game-perf = {
     description = "Oyun performans profili (scx_lavd + 0xED) — gamerun tetikler";
-    wants = [ "scx.service" ];
+    wants = [ "scx.service" "game-perf-reap.timer" ];
     startLimitIntervalSec = 0;
     serviceConfig = {
       Type = "oneshot";
@@ -141,6 +141,18 @@ in
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${gamePerfReap}";
+    };
+  };
+
+  # Oyun açıkken 30 sn'de bir topla: Steam'in supervisor'ı (Durdur, süreç ağacı sinyali) gamerun'ı
+  # SIGKILL'leyebiliyor → trap koşmaz, fan/scx açık kalırdı (8 Eki 2026, gamescope testinde görüldü).
+  # PartOf: game-perf durunca zamanlayıcı da durur; boşta hiç uyanmaz.
+  systemd.timers.game-perf-reap = {
+    partOf = [ "game-perf.service" ];
+    timerConfig = {
+      OnActiveSec = "30s";
+      OnUnitActiveSec = "30s";
+      AccuracySec = "5s";
     };
   };
 

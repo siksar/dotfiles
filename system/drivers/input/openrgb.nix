@@ -19,7 +19,25 @@ in
 {
   environment.systemPackages = [ openrgb-aero ];
 
+  # Glorious Model I (22d4:1503, Laview denetleyicisi): klavyeyle aynı turuncu (kbd-rgb `orange`).
+  # Tek renk modu "Custom"; oturum açılışında ve fare takılınca bir kez yazılır.
+  systemd.user.services.mouse-rgb = {
+    description = "Fare RGB rengini turuncuya ayarla";
+    wantedBy = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${openrgb-aero}/bin/openrgb --noautoconnect -d 'Glorious Model I' -m Custom -c FF7800";
+    };
+  };
+
   services.udev.packages = [ openrgb-aero ];
+
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="22d4", ATTRS{idProduct}=="1503", \
+      TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="mouse-rgb.service"
+  '';
 
   # i2c-dev yüklü değilse OpenRGB her açılışta uyarı basar.
   hardware.i2c.enable = true;

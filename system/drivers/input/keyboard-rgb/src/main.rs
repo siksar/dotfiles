@@ -270,6 +270,8 @@ fn usage() -> ! {
   status [--json]          yalnız durum; --json makine-okunur (GUI/betik için)
   set <renk>               renk ata — hex 'ff6400' ya da ön ayar adı
   on                       son renk ve parlaklıkla yak
+  restore [renk]           kayıtlı durumu (renk/parlaklık/açık-kapalı) yeniden yaz;
+                           durum dosyası yoksa [renk] ile başlat
   off                      söndür (renk ve parlaklık KORUNUR)
   toggle                   yanıyorsa söndür, sönükse yak
   bright <+N|-N|N>         parlaklık %% — RGB ölçekleme, kalıcı; sönükse yakar
@@ -340,6 +342,18 @@ fn run() -> io::Result<()> {
         }
         "on" => {
             apply(&Lamp::open()?, base, pct)?;
+        }
+        // Açılış ve uyanış: firmware güç döngüsünde kendi beyaz efektine döner,
+        // seçilen renk yalnız durum dosyasında yaşar. Durumu YAZMAZ (root çağırabilir).
+        "restore" => {
+            let l = Lamp::open()?;
+            if state_file().exists() {
+                l.autonomous(false)?;
+                l.color(if on { scale(base, pct) } else { (0, 0, 0) })?;
+            } else if let Some(s) = args.get(1) {
+                let c = parse_color(s).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+                apply(&l, c, pct)?;
+            }
         }
         "off" => {
             extinguish(&Lamp::open()?, base, pct)?;
