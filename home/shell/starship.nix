@@ -1,7 +1,11 @@
-# Starship prompt. Renkler ANSI adıyla verilir, hex değil — Stylix terminal paletine eşler.
+# Starship prompt. Renkler ANSI adıyla verilir, hex değil — terminalin paletini izler.
 { ... }:
 
 {
+  # Stylix hedefi ANSI adlarını sabit hex'le eziyordu: Ryoku paleti terminale gelse de istem
+  # clouds-dusk kalıyordu. Kapalıyken adlar terminal paletinden (ghostty/kitty, Ryoku'dan).
+  stylix.targets.starship.enable = false;
+
   programs.starship = {
     enable = true;
     settings = {

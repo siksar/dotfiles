@@ -6,8 +6,7 @@
 
     shellAbbrs = {
       nb = "nh os switch";
-      # hms burada YOK: home.nix'teki home.shellAliases.hms HM tarafından fish'e
-      # de alias olarak iniyor; abbr kopyası aynı komutun ikinci eviydi.
+      # hms (nh home switch) YOK: standalone HM yolu kaldırıldı, bkz. flake.nix.
       ngc = "nh clean all";
       nsh = "nix shell nixpkgs#";
       nfu = "nix flake update";
