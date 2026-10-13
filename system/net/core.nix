@@ -60,6 +60,16 @@ in
     };
   };
 
+  # Zyxel 2.4 (…:11) ve 5 GHz (…:12) aynı SSID: iwd varsayılan eşiklerde (-70/-76) ikisi arasında
+  # dakikada bir gidip geliyordu. Modem eski ilişkiyi PMF ile tutup yeni banda status 30 (comeback
+  # ~268 s) dönüyor → her başarısız dolaşım tam kopma (13 Eki: 40 kopma/boot; rtw89 hatası yok).
+  # Eşikleri kritik düzeyin hemen üstüne çek: yalnız sinyal gerçekten düşünce dolaş.
+  networking.wireless.iwd.settings.General = {
+    RoamThreshold     = -78;
+    RoamThreshold5G   = -80;
+    RoamRetryInterval = 300;
+  };
+
   # iwd ↔ rtw89 açılış yarışı: iwd wlan0 kaydolmadan phy0'ı görürse arayüzü kendisi yaratıp düşüyor.
   systemd.services.iwd = {
     after = [ "sys-subsystem-net-devices-wlan0.device" ];
