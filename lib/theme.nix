@@ -33,13 +33,14 @@ in
       package = pkgs.nerd-fonts.jetbrains-mono;
       name = "JetBrainsMono Nerd Font";
     };
+    # Lexend: arayüz varsayılanı (fontconfig sans/serif); Ryoku kabuğu da aynısını kullanır.
     sansSerif = {
-      package = pkgs.inter;
-      name = "Inter";
+      package = pkgs.lexend;
+      name = "Lexend";
     };
     serif = {
-      package = pkgs.inter;
-      name = "Inter";
+      package = pkgs.lexend;
+      name = "Lexend";
     };
     emoji = {
       package = pkgs.noto-fonts-color-emoji;
@@ -47,9 +48,10 @@ in
     };
   };
 
+  # Ryoku oturumları aynı adı kendi ayar deposundan alır (desktop.cursor.theme).
   cursor = {
-    package = pkgs.apple-cursor;
-    name = "macOS-White";
+    package = pkgs.phinger-cursors;
+    name = "phinger-cursors-light";
     size = 24;
   };
 }

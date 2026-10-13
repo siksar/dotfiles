@@ -4,6 +4,7 @@
   imports = [
     ./home/shell/fish.nix
     ./home/shell/starship.nix
+    ./home/shell/kitty.nix
     ./home/shell/ghostty.nix
     ./home/shell/tmux.nix
     ./home/shell/nix-index.nix
@@ -19,10 +20,12 @@
     ./home/apps/minecraft.nix
     ./home/apps/emu.nix
     ./home/apps/opencode.nix
+    ./home/apps/antigravity.nix
     ./home/apps/downloads.nix
     ./home/apps/streamrip.nix
     ./home/apps/lollypop.nix
     ./home/apps/syncthing.nix
+    ./home/apps/backup.nix
   ];
 
   home.username      = "zixar";
@@ -34,8 +37,6 @@
   stylix.targets.qt.platform = "qtct";
   # rofi yok; hedef açıkken eski seçenek adıyla uyarı basıyor.
   stylix.targets.rofi.enable = false;
-
-  home.shellAliases.hms = "nh home switch -b hm-backup";
 
   programs.bash.enable = true;
 
