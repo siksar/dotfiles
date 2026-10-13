@@ -1,12 +1,13 @@
 # nixos-zixar
 
 Flake tabanlı NixOS: **Gigabyte AERO X16 (EG61H)**, kullanıcı `zixar`, host `nixos`.
-Masaüstü: GNOME (varsayılan) + COSMIC + Hyprland (UWSM).
+Masaüstü: Hyprland (UWSM, varsayılan) + [Ryoku](https://github.com/aethctl/Ryoku-on-NixOS);
+giriş SDDM + Ryoku greeter. Ryoku oturumu ayrı config katmanında koşar
+(`~/.local/share/ryoku/xdg-config`, bkz. `system/desktop/ryoku-session.sh`).
 
 ```bash
-nh os switch                                               # günlük
+nh os switch                                               # günlük (HM dahil; ayrı HM yolu yok)
 nixos-rebuild build --flake /home/zixar/nixos-zixar#nixos  # aktivasyonsuz kontrol
-hms                                                        # yalnız HM (nh home switch -b hm-backup)
 bash scripts/verify-context.sh                             # iki eval + statix + deadnix
 ```
 

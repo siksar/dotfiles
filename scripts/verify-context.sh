@@ -43,7 +43,7 @@ sys_drv=$(nix eval --raw \
   || { bad "sistem EVAL DÜŞTÜ"; sed 's/^/       /' "$warn_sys" | tail -20; }
 
 hm_drv=$(nix eval --raw \
-    '.#homeConfigurations."zixar".activationPackage.drvPath' \
+    .#nixosConfigurations.nixos.config.home-manager.users.zixar.home.activationPackage.drvPath \
     2>"$warn_hm") \
   && ok "home-manager değerleniyor" \
   || { bad "HM EVAL DÜŞTÜ"; sed 's/^/       /' "$warn_hm" | tail -20; }

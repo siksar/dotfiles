@@ -37,6 +37,22 @@
     # doğrusu power.nix'teki pkgs.linuxPackagesFor <çekirdek>.
     cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel";
 
+    # Ryoku masaüstü (system/desktop/ryoku.nix). Upstream kendi nixpkgs pin'ini önerir ama
+    # pin'in glibc'si eskiyse Hyprland/niri/quickshell sistemin mesa'sını yükleyemez
+    # (GLIBC_2.43 not found → iGPU açılmaz, compositor çöker; 9 Eki). follows ŞART.
+    ryoku = {
+      url = "github:aethctl/Ryoku-on-NixOS";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.ryokuPackagesNixpkgs.follows = "nixpkgs";
+    };
+
+    # niri cam efekti (kırılma/kenar ışığı/saçılma, hyprglass karşılığı): yalnız kaynak
+    # dosyaları; sistemin pkgs.niri'sine postPatch ile uygulanır (ryoku.nix). flake=false:
+    # kendi nixpkgs'i glibc/mesa uyumsuzluğu getirirdi (yukarıdaki Ryoku notu).
+    niri-glass = {
+      url = "github:zaroutt/Niri-glass";
+      flake = false;
+    };
 
     # aero_eg61h: bu makinenin WMI/platform sürücüsü (yerel git deposu, flake değil).
     aero-eg61h = {
@@ -69,21 +85,8 @@
           }
         ];
       };
-
-      # Stylix burada elle import edilir (gömülüde NixOS modülünden propagate olur).
-      homeConfigurations."zixar" = home-manager.lib.homeManagerConfiguration {
-        pkgs = import nixpkgs { inherit system; config = nixpkgsConfig; };
-        # osConfig standalone yolda yok; geçirilmezse `osConfig.x or false` sessizce false
-        # olur ve bayrağa bağlı HM dosyaları düşer.
-        extraSpecialArgs = {
-          inherit inputs;
-          osConfig = inputs.self.nixosConfigurations.nixos.config;
-        };
-        modules = [
-          ./home.nix
-          stylix.homeModules.stylix
-          ./lib/theme-standalone.nix
-        ];
-      };
+      # Standalone homeConfigurations BİLEREK YOK: `nh home switch` paketleri ~/.nix-profile'a,
+      # NixOS'taki HM /etc/profiles'a kurup öncekini siliyordu → her geçişte açık kabukların
+      # starship yolu kırılıyordu (11 Eki). HM yalnız `nh os switch` ile.
     };
 }

@@ -22,6 +22,7 @@ in
     ./system/arch/aerox16/wmi.nix
     ./system/arch/aerox16/acpi.nix
     ./system/arch/aerox16/fn-keys.nix
+    ./system/arch/aerox16/mux.nix
 
     ./system/drivers/gpu.nix
     ./system/drivers/input/keyboard-rgb/system.nix
@@ -40,6 +41,7 @@ in
     ./system/init/locale.nix
 
     ./system/net/core.nix
+    ./system/net/sqm.nix
     ./system/net/vpn.nix
     ./system/net/censorship.nix
     ./system/net/localsend.nix
@@ -56,10 +58,8 @@ in
 
     ./system/desktop/login.nix
     ./system/desktop/theme.nix
-    ./system/desktop/gnome.nix
-    ./system/desktop/cosmic.nix
     ./system/desktop/hyprland.nix
-    ./system/desktop/mux.nix
+    ./system/desktop/ryoku.nix
     ./system/desktop/external-display.nix
 
     ./usr/steam.nix
@@ -70,13 +70,13 @@ in
   ];
 
 
-  desktop.gnome.enable = true;
-  desktop.cosmic.enable = true;
+  # İki oturum: Hyprland (UWSM, HM rice'ı; varsayılan) ve Ryoku (SDDM'de seçilir).
   desktop.hyprland.enable = true;
+  desktop.ryoku.enable = true;
 
   # HDMI portu muxsuz, doğrudan dGPU'ya bağlı.
   desktop.externalDisplay.enable = true;
-  services.displayManager.defaultSession = "gnome";
+  services.displayManager.defaultSession = "hyprland-uwsm";
 
   programs.dconf.enable = true;
 

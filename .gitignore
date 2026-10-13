@@ -10,3 +10,7 @@ secrets/
 
 # Claude Code oturum artığı (cron kilidi) — repoya ait değil
 .claude/scheduled_tasks.lock
+
+# Python bayt kodu ve büyük yerel arşivler
+__pycache__/
+/DLC.7z
