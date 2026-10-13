@@ -34,8 +34,7 @@ my $USER = defined $UIDX ? $ARGV[$UIDX + 1] : ($ENV{SUDO_USER} // 'zixar');
 
 # 0xFF02 kodu → evdev tuşu + (--act için) eylem. Kodlar fn-probe.pl ölçümünden
 # (16 Eyl 2026). Eylem alanı bir alt program: yalnız --act ile çağrılır.
-# Beşinci alan: "GNOME bu tuşu kendisi işler mi?" — işliyorsa o oturumda eylemi
-# biz yapmayız (çift toggle olur). KEY_PROG1'i hiçbir masaüstü işlemiyor.
+# Beşinci alan: eski GNOME çift-toggle bayrağı; GNOME kaldırıldı, okunmuyor.
 my %MAP = (
 	0x92 => [248, 'KEY_MICMUTE',         'Fn+F4 mikrofon',             \&act_mic,      1],
 	0x84 => [148, 'KEY_PROG1',           'Fn+F7 performans/fan modu',  \&act_fan,      0],
@@ -210,14 +209,7 @@ while (1) {
 	emit(EV_KEY, $m->[0], 1); emit(EV_SYN, 0, 0);
 	emit(EV_KEY, $m->[0], 0); emit(EV_SYN, 0, 0);
 	printf("0x%02X → %s   (%s)", $code, $m->[1], $m->[2]);
-	# GNOME KEY_MICMUTE ve KEY_TOUCHPAD_TOGGLE'ı KENDİSİ işler. O oturumdayken
-	# eylemi biz de yaparsak aynı basış iki kez işlenir ve mikrofon aynı yere
-	# döner. Tuşu yine üretiyoruz (doğru katman orası), eylemi GNOME'a bırakıyoruz.
-	if ($ACT && $m->[4] && gnome_running()) {
-		print "   ⇒ eylem GNOME'a bırakıldı\n";
-	} else {
-		print $ACT ? "   ⇒ " . ($m->[3]->() // '') . "\n" : "\n";
-	}
+	print $ACT ? "   ⇒ " . ($m->[3]->() // '') . "\n" : "\n";
 }
 
 sub emit {
@@ -229,9 +221,4 @@ sub now {
 	open(my $f, '<', '/proc/uptime') or return time();
 	my $l = <$f>; close $f;
 	return (split ' ', $l)[0];
-}
-
-# GNOME oturumu ayakta mı? (COSMIC'te hiçbir şey değişmez — orada eylem bizde.)
-sub gnome_running {
-	return -d '/proc' && system('pgrep -x gnome-shell >/dev/null 2>&1') == 0;
 }

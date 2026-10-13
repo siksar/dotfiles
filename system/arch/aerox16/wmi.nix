@@ -29,5 +29,5 @@
      KEYBOARD_KEY_7006f=reserved
   '';
 
-  # aero-power-profile, game-perf.service aktifken fan_mode yazmaz (oyun turbo'sunu ezmesin).
+  # aero-power-profile, game-perf.service aktifken fan_mode yazmaz (oyunun fan kipini ezmesin).
 }

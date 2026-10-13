@@ -23,7 +23,6 @@ in
       ExecStart = "${fn-bridge}/bin/fn-bridge --act --user zixar";
       Restart = "on-failure";
       RestartSec = 2;
-      # pgrep: GNOME oturumunda eylemi atlamak için (gnome.nix ile çakışma).
       Environment = [
         "PATH=${
           pkgs.lib.makeBinPath [
@@ -31,7 +30,6 @@ in
             pkgs.wireplumber
             pkgs.systemd
             pkgs.coreutils
-            pkgs.procps
             kbd-rgb
           ]
         }"
