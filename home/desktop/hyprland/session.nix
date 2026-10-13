@@ -3,15 +3,15 @@
 
 let
   enabled = osConfig.desktop.hyprland.enable or false;
-  inherit (config.lib.stylix) colors;
   scripts = import ./scripts.nix { inherit pkgs; };
   inherit (config.stylix) fonts;
   isl = import ./island.nix;
 
+  # Renkler theme-sync.nix'ten; SIGUSR1 CSS'i yeniden yükler (launcher.py).
   launcherCss = pkgs.writeText "hypr-launcher.css" (
-    lib.concatStrings (map (n: "@define-color ${n} #${colors.${n}};\n")
-      [ "base00" "base01" "base02" "base03" "base04" "base05" "base06" "base07"
-        "base08" "base09" "base0A" "base0B" "base0C" "base0D" "base0E" "base0F" ])
+    ''
+      @import url("file://${config.xdg.cacheHome}/hypr-theme/colors.css");
+    ''
     + ''
       @define-color island alpha(@base00, 0.90);
       @define-color tile alpha(@base02, 0.55);
@@ -73,6 +73,9 @@ lib.mkIf enabled {
   programs.hyprlock = {
     enable = true;
     settings = {
+      # $rk_*: theme-sync.nix (Ryoku paleti + duvar kağıdı, yoksa Stylix).
+      source = [ "${config.xdg.cacheHome}/hypr-theme/hyprlock.conf" ];
+
       general = {
         hide_cursor = true;
         ignore_empty_input = true;
@@ -81,6 +84,8 @@ lib.mkIf enabled {
       animations.enabled = true;
 
       background = {
+        path = "$rk_wall";
+        color = "$rk_bg";
         blur_passes = 3;
         blur_size = 7;
         brightness = 0.55;
@@ -101,17 +106,21 @@ lib.mkIf enabled {
         fade_on_empty = false;
         font_family = fonts.sansSerif.name;
         placeholder_text = "<i>Parola</i>";
+        outer_color = "$rk_outer";
+        inner_color = "$rk_bg";
+        font_color = "$rk_fg";
+        fail_color = "$rk_fail";
+        check_color = "$rk_check";
         fail_text = "<i>$FAIL · $ATTEMPTS</i>";
       };
 
-      # Etiket rengi Stylix dışında → base05 elle bağlı.
       label = [
         {
           monitor = "";
           text = "$TIME";
           font_size = 96;
           font_family = fonts.sansSerif.name;
-          color = "rgb(${colors.base05})";
+          color = "$rk_fg";
           position = "0, 160";
           halign = "center";
           valign = "center";
@@ -121,7 +130,7 @@ lib.mkIf enabled {
           text = "cmd[update:3600000] date +'%A, %-d %B'";
           font_size = 20;
           font_family = fonts.sansSerif.name;
-          color = "rgba(${colors.base05}cc)";
+          color = "$rk_fg_dim";
           position = "0, 60";
           halign = "center";
           valign = "center";
@@ -131,8 +140,11 @@ lib.mkIf enabled {
   };
 
   # 4 dk kararma → 5 dk kilit → 5.5 dk ekran kapalı → 15 dk uyku (yalnız pilde).
+  # package = null: modül yalnız hypridle.conf'u yazar, birim aşağıda başka adla. ~/.config'teki
+  # "hypridle.service" /etc'dekini gölgeler; Ryoku oturumu kendi hypridle.service'ine bağlı.
   services.hypridle = {
     enable = true;
+    package = null;
     settings = {
       general = {
         lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${lib.getExe config.programs.hyprlock.package}";
@@ -168,12 +180,30 @@ lib.mkIf enabled {
     };
   };
 
+  systemd.user.services.hyprland-idle = {
+    Unit = {
+      Description = "hypridle (yalnız Hyprland oturumu)";
+      PartOf = [ config.wayland.systemd.target ];
+      After = [ config.wayland.systemd.target ];
+      ConditionEnvironment = "WAYLAND_DISPLAY";
+      X-Restart-Triggers = [ "${config.xdg.configFile."hypr/hypridle.conf".source}" ];
+    };
+    Service = {
+      ExecStart = lib.getExe pkgs.hypridle;
+      Restart = "always";
+      RestartSec = 10;
+    };
+    Install.WantedBy = [ config.wayland.systemd.target ];
+  };
+
   # package = null BİLEREK: HM paketi D-Bus aktivasyon dosyasını profile koyar, mako
   # GNOME/COSMIC'te bildirim adını kapabilirdi. Yerine yalnız Hyprland hedefli birim.
   services.mako = {
     enable = true;
     package = null;
-    settings = with colors; {
+    settings = {
+      # Renkler (aciliyet bölümleri dahil) theme-sync.nix'in include'unda.
+      include = "${config.xdg.cacheHome}/hypr-theme/mako";
       anchor = "top-right";
       layer = "overlay";
       width = 400;
@@ -183,10 +213,7 @@ lib.mkIf enabled {
       padding = "14,18";
       border-size = 1;
       border-radius = 16;
-      background-color = lib.mkForce "#${base00}D9";
-      border-color = lib.mkForce "#${base03}8C";
-      text-color = lib.mkForce "#${base05}";
-      font = lib.mkForce "${fonts.sansSerif.name} 11";
+      font = "${fonts.sansSerif.name} 11";
       # '%%': mako biçiminde çıplak % belirteç sayılır, config hiç yüklenmez (3 Eki 2026).
       format = "<span size='small' alpha='60%%'>%a</span>\\n<b>%s</b>\\n%b";
       default-timeout = 6000;
@@ -199,17 +226,8 @@ lib.mkIf enabled {
       icon-location = "left";
       max-icon-size = 40;
       group-by = "app-name,summary";
-      progress-color = lib.mkForce "over #${base0D}66";
 
-      "urgency=low" = {
-        background-color = lib.mkForce "#${base00}D9";
-        border-color = lib.mkForce "#${base02}8C";
-        text-color = lib.mkForce "#${base04}";
-      };
       "urgency=critical" = {
-        background-color = lib.mkForce "#${base00}EB";
-        border-color = lib.mkForce "#${base08}";
-        text-color = lib.mkForce "#${base05}";
         border-size = 2;
         default-timeout = 0;
       };
@@ -232,7 +250,6 @@ lib.mkIf enabled {
         history = 0;
         group-by = "category";
         icons = false;
-        progress-color = "over #${base0D}59";
       };
     };
   };
@@ -303,7 +320,8 @@ lib.mkIf enabled {
     ];
   };
 
-  systemd.user.services.hypr-launcher = {
+  # Yalnız waybar adasıyla; Kairos adası kendi başlatıcısını taşır (kairos.nix).
+  systemd.user.services.hypr-launcher = lib.mkIf (config.hypr.bar == "waybar") {
     Unit = {
       Description = "hypr-launcher — adanın başlatıcısı (yalnız Hyprland oturumu)";
       PartOf = [ config.wayland.systemd.target ];

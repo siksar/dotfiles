@@ -1,4 +1,4 @@
-{ lib, pkgs, osConfig ? { }, ... }:
+{ config, lib, pkgs, osConfig ? { }, ... }:
 
 let
   enabled = osConfig.desktop.hyprland.enable or false;
@@ -23,12 +23,20 @@ let
     screenshot  = lib.getExe scripts.screenshot;
     nightLight  = lib.getExe scripts.nightLight;
     dnd         = lib.getExe scripts.dnd;
+    # Ryoku'nun duvar kağıdı seçicisi (ryoku-bridge.nix daemon'u çalıştırır).
+    ryogami     = osConfig.systemd.user.services.ryogami.serviceConfig.ExecStart or "ryogami";
+    # Bar seçimi (kairos.nix hypr.bar): başlatıcı kısayolu ve üst boşluk ona göre.
+    bar         = config.hypr.bar;
   };
 in
 {
   imports = [
     ./bar.nix
+    ./kairos.nix
     ./session.nix
+    ./theme-sync.nix
+    ./ryoku-bridge.nix
+    ./lyrics.nix
   ];
 
   config = lib.mkIf enabled {
@@ -64,20 +72,21 @@ in
       };
     };
 
-    # Ghostty zemini yalnız Hyprland'de saydam (hyprglass camı): isteğe bağlı ek config
-    # runtime dizininde, yalnız bu oturumda var.
-    programs.ghostty.settings.config-file = "?/run/user/1000/ghostty-hyprland";
+    # Hyprland'de ghostty zemini opak: camı pencere saydamlığı (%70, look.lua) +
+    # hyprglass verir, Ryoku'nun kitty'si gibi. Stylix'in 0.85'i öbür oturumlarda kalır.
+    # İsteğe bağlı ek config runtime dizininde, yalnız bu oturumda var.
+    programs.ghostty.settings.config-file = [ "?/run/user/1000/ghostty-hyprland" ];
 
     systemd.user.services.ghostty-glass = {
       Unit = {
-        Description = "ghostty saydam zemin (yalnız Hyprland oturumu, hyprglass)";
+        Description = "ghostty opak zemin (yalnız Hyprland oturumu, cam pencereden)";
         PartOf = [ sessionTarget ];
         Before = [ sessionTarget ];
       };
       Service = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${pkgs.bash}/bin/bash -c 'printf \"background-opacity = 0.4\\nbackground-opacity-cells = true\\n\" > %t/ghostty-hyprland'";
+        ExecStart = "${pkgs.bash}/bin/bash -c 'printf \"background-opacity = 1.0\\n\" > %t/ghostty-hyprland'";
         ExecStop = "${pkgs.coreutils}/bin/rm -f %t/ghostty-hyprland";
       };
       Install.WantedBy = [ sessionTarget ];

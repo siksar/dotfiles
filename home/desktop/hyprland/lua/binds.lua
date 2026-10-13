@@ -13,15 +13,20 @@ local mod = "SUPER"
 
 local function app(cmd) return hl.dsp.exec_cmd("uwsm-app -- " .. cmd) end
 local function run(cmd) return hl.dsp.exec_cmd(cmd) end
--- Başlatıcı arka planda hazır bekleyen bir servis (hypr-launcher, session.nix):
--- tuş soket2'ye olay yayar, süreç doğmaz. Kipler: apps | clip | power.
-local function launcher(mode) return hl.dsp.event("hypr-launcher " .. mode) end
+-- Başlatıcı arka planda hazır bekleyen bir süreç, süreç doğmaz. Kipler: apps | power.
+-- Kairos adası (kairos.nix): global kısayol. Waybar adası: hypr-launcher'a soket2 olayı.
+local function launcher(mode)
+    if P.bar == "kairos" then
+        return hl.dsp.global("hypr-island:" .. (mode == "apps" and "launcher" or mode))
+    end
+    return hl.dsp.event("hypr-launcher " .. mode)
+end
 
 -------------------------------------------------------------------------------
 -- UYGULAMALAR
 -------------------------------------------------------------------------------
 
-hl.bind(mod .. " + Return",      app("ghostty"))
+hl.bind(mod .. " + Return",      app("kitty --directory /home/zixar/nixos-zixar"))
 hl.bind(mod .. " + space",       launcher("apps"))           -- ada başlatıcıya dönüşür
 hl.bind(mod .. " + E",           app(P.files))               -- nautilus
 hl.bind(mod .. " + B",           app("zen-beta"))
@@ -40,7 +45,13 @@ hl.bind(mod .. " + SHIFT + F23", function() claude_voice_toggle() end)
 
 hl.bind(mod .. " + L",          run("loginctl lock-session")) -- → hypridle → hyprlock
 hl.bind(mod .. " + Escape",     launcher("power"))
-hl.bind(mod .. " + V",          launcher("clip"))             -- cliphist geçmişi
+-- Pano: Ryoku'nun yüzeyi (ryoku-clip, ryoku-bridge.nix); global kısayol, süreç doğmaz.
+hl.bind(mod .. " + V",          hl.dsp.global("ryoku-clip:toggle"))
+-- Şarkı sözleri: lyrics yüzeyi (hypr-lyrics, lyrics.nix); çalan şarkı + senkron sözler.
+hl.bind(mod .. " + M",          hl.dsp.global("hypr-lyrics:toggle"))
+-- Duvar kağıdı: Ryoku'nun seçicisi (ryogami); palet theme-sync'le her yere yayılır.
+hl.bind(mod .. " + W",          run(P.ryogami .. " wallpaper ui"))
+hl.bind(mod .. " + SHIFT + W",  run(P.ryogami .. " wallpaper random"))
 hl.bind(mod .. " + N",          run(P.dnd .. " toggle"))
 hl.bind(mod .. " + SHIFT + N",  run(P.nightLight))
 hl.bind(mod .. " + SHIFT + C",  run(P.colorPicker))           -- hyprpicker → pano
@@ -57,6 +68,12 @@ end)
 hl.bind(mod .. " + F",          hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 hl.bind(mod .. " + SHIFT + F",  hl.dsp.window.fullscreen({ mode = "maximized" }))  -- bar görünür kalır
 hl.bind(mod .. " + T",          hl.dsp.window.float({ action = "toggle" }))
+-- Ryoku'daki gibi: yüzdür + 1000x660 + ortala; tekrar basınca döşemeye döner.
+hl.bind(mod .. " + A", function()
+    hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+    hl.dispatch(hl.dsp.window.resize({ x = 1000, y = 660, exact = true }))
+    hl.dispatch(hl.dsp.window.center())
+end)
 hl.bind(mod .. " + P",          hl.dsp.window.pin({ action = "toggle" }))         -- yüzen pencere her alanda
 hl.bind(mod .. " + C",          hl.dsp.window.center())
 hl.bind(mod .. " + J",          hl.dsp.layout("togglesplit"))                     -- dwindle

@@ -40,73 +40,25 @@ hl.window_rule({
 })
 
 -------------------------------------------------------------------------------
--- CAM — pencereleri bar'ın diline sok (3 Eki 2026)
+-- CAM — pencereler Ryoku gibi hyprglass camı
 -------------------------------------------------------------------------------
--- opacity "aktif pasif" — uygulamanın kendi alfasıyla ÇARPILIR. Arkası
--- look.lua'daki blur ile buzlu cam olur. Yalnız Hyprland'de: GNOME/COSMIC'e
--- dokunmaz (orada aynı uygulamalar opak kalır).
-
--- Liquid glass terminal: saydamlığı ZEMİN veriyor (ghostty background-opacity
--- 0.4, yalnız Hyprland'de — default.nix "Cam terminal"), pencere opacity'si
--- değil: o metni de soldurur. Arkası hyprglass (aşağıda); eklenti yoksa
--- look.lua blur. Odaktan çıkınca hafifçe erir.
-hl.window_rule({
-    name    = "liquid-terminal",
-    match   = { class = "^(com\\.mitchellh\\.ghostty)$" },
-    opacity = "1.0 0.9",
-    no_shadow = true, -- cam yüzeyde koyu gölge çamur gibi duruyor
-    tag     = "+hyprglass_enabled",
-})
-
--- hyprglass (4 Eki 2026): ghostty'nin arkasındaki bulanıklığı Liquid Glass'la
--- değiştirir — kenarda kırılma, mercek, renk ayrışması, parlak bevel.
--- Eklenti GLOBAL KAPALI, yalnız yukarıdaki etiketli pencerelerde çalışır
--- (diğer cam pencereler look.lua blur'unda kalır). noblur'u eklenti kendisi
--- koyar. Paket: home/desktop/hyprland/hyprglass.nix (Hyprland sürümüne kilitli);
--- yüklenemezse bu blok atlanır, terminal eski blur'la devam eder.
+-- Cam pencereler (13 Eki 2026, Ryoku'dan): her pencere %70 (look.lua) ve
+-- arkası hyprglass "glass" preset'i — Ryoku Hub'daki değerler birebir
+-- (desktop.json plugins.hyprglass). Eklenti GLOBAL AÇIK; noblur'u kendisi koyar.
+-- Paket: home/desktop/hyprland/hyprglass.nix (Hyprland sürümüne kilitli);
+-- yüklenemezse blok atlanır, pencereler look.lua blur'unda kalır.
 -- Canlı ayar: hyprctl keyword plugin:hyprglass:<ayar> <değer>
 if hl.plugin.hyprglass then
-    local hg = hl.plugin.hyprglass
-
-    hg.config({
-        enabled        = false,
+    hl.plugin.hyprglass.config({
+        enabled        = true,
         default_theme  = "dark",
-        default_preset = "terminal",
-    })
-
-    -- Liquid glass: eklentinin "glass" preset'i tabanı — kalın kenarda güçlü
-    -- kırılma (arka plan kenara doğru bükülür), ortada mercek kubbesi, kenarda
-    -- prizma gibi renk ayrışması, arkadaki renkleri alan bevel ve parlama.
-    -- Bulanıklık metnin arkası sakin kalacak kadar; adaptive_dim parlak
-    -- bulutları bastırır ki açık metin okunur kalsın.
-    hg.preset("terminal", {
-        inherits             = "glass",
-        blur_strength        = 1.6,  -- ≈19 px
-        blur_iterations      = 3,
-        refraction_strength  = 6.0,
-        refraction_flow      = 0.3,
-        refraction_spread    = 0.8,
-        edge_thickness       = 0.1,
-        lens_distortion      = 0.45,
-        chromatic_aberration = 0.55,
-        fresnel_strength     = 0.55,
-        fresnel_tint         = 0.4,
-        specular_strength    = 0.9,
-        bevel_strength       = 0.7,
-        bevel_size           = 5.0,
-        bevel_tint           = 0.4,
-        tint_color           = 0x1a1d2238, -- tema zemini (base00), hafif
-        dark = { brightness = 0.95, contrast = 1.0, saturation = 1.15, vibrancy = 0.35, adaptive_dim = 0.3 },
+        default_preset = "glass",
+        blur_strength  = 2.0,
+        glass_opacity  = 0.51,
+        tint_color     = 0x8899aa22,
+        brightness     = 1.0,
     })
 end
-
--- libadwaita araçları (ses, bluetooth, Wi-Fi, dosyalar): opak düz pencereler
--- bar'ın yarı saydam haplarıyla uyuşmuyordu → hafif cam, içerik okunur kalır.
-hl.window_rule({
-    name    = "glass-tools",
-    match   = { class = "^(com\\.saivert\\.pwvucontrol|io\\.github\\.kaii_lb\\.Overskride|org\\.gnome\\.Settings|org\\.gnome\\.Nautilus)$" },
-    opacity = "0.94 0.88",
-})
 
 -- Polkit parola penceresi (hyprpolkitagent): yüzer, ortada, her alanda görünür.
 -- match alanlarının HEPSİ tutmalı — bu yüzden yalnız sınıf.
@@ -174,6 +126,7 @@ hl.window_rule({
     no_shadow   = true,
     no_blur     = true,
     no_anim     = true,
+    opacity     = "1.0 override 1.0 override", -- global %70 cam hapı soldurmasın
 })
 
 -- Sonra gelen kural öncekini ezer: sohbet penceresi kendi boyutunu alır.
@@ -199,10 +152,13 @@ hl.window_rule({
 -- karşı koruma yukarıdaki idle-inhibit-fullscreen kuralından gelir; pencere
 -- kipindeki oyun için gamemode'un inhibit_screensaver'ı var (sched.nix →
 -- org.freedesktop.ScreenSaver, sağlayıcısı hypridle).
+-- immediate: tam ekranda tearing'e izin (look.lua allow_tearing). VRR aralığında (FPS < 165)
+-- yırtılma olmaz; yalnız oyun V-Sync'i kapalı ve FPS tavanı aşınca kare beklemeden basılır.
 hl.window_rule({
     name  = "steam-games",
     match = { class = "^(steam_app_.*|gamescope)$" },
-    content = "game",
+    content   = "game",
+    immediate = true,
 })
 
 -------------------------------------------------------------------------------
@@ -241,6 +197,46 @@ hl.layer_rule({
     name  = "no-anim-bar",
     match = { namespace = "^waybar$" },
     no_anim = true,
+})
+
+-- Kairos adası ve başlatıcısı (kairos.nix): büyüme hareketi QML'in.
+-- Katman animasyonu sabit boyutlu yüzeyi kaydırıp adayı sekerdi. Desen TAM eşleşir: "^hypr-island" başlatıcıyı
+-- (hypr-island-launcher) kaçırıyordu → tam ekran yüzey popin + fade'le açılıyor,
+-- hap adanın ~40 px altından yarı saydam doğuyordu (13 Eki 2026, karelerle görüldü).
+hl.layer_rule({
+    name    = "hypr-island",
+    match   = { namespace = "^hypr-island.*$" },
+    no_anim = true,
+})
+-- Haplar %82 saydam (kenar çizgisi yerine cam): arkaları bulanık. ignore_alpha
+-- 0.6 gölgeyi (en çok %55) ve saydam çevreyi dışarıda tutar, yalnız haplar.
+hl.layer_rule({
+    name         = "hypr-island-blur",
+    match        = { namespace = "^hypr-island.*$" },
+    blur         = true,
+    ignore_alpha = 0.6,
+})
+
+-- Ryoku yüzeyleri (ryoku-bridge.nix): pano kartı (Super+V) ve duvar kağıdı seçicisi
+-- (Super+W) tam ekran katmanda yarı saydam kart. Açılış/kapanış hareketi QML'in;
+-- Hyprland'inki üstüne binerse kart iki kez kayar. Bulanıklık yalnız kartın arkasında
+-- (ignore_alpha saydam çevreyi dışarıda tutar).
+hl.layer_rule({
+    name         = "ryoku-surfaces",
+    match        = { namespace = "^(clipboard|wallpaper-selector-parallel|ryoku-wallpaper-picker)$" },
+    no_anim      = true,
+    blur         = true,
+    ignore_alpha = 0.05,
+})
+
+-- Şarkı sözleri kartı (lyrics.nix, Super+M): süzülme hareketi QML'in; cam kartın
+-- arkası bulanık, saydam gölge payı dışarıda.
+hl.layer_rule({
+    name         = "hypr-lyrics",
+    match        = { namespace = "^hypr-lyrics$" },
+    no_anim      = true,
+    blur         = true,
+    ignore_alpha = 0.3,
 })
 
 -- Ekran görüntüsü seçim katmanı animasyonsuz (yoksa seçim çerçevesi

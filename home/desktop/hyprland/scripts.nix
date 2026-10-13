@@ -137,7 +137,8 @@ in
             $hc hyprsunset identity >/dev/null
             notify-send -a "Gece ışığı" -e -t 1500 "󰖨  Gece ışığı kapalı"
           fi
-          systemctl --user kill --signal=SIGRTMIN+11 waybar.service || true
+          systemctl --user kill --signal=SIGRTMIN+11 waybar.service 2>/dev/null || true
+          touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr-island.refresh"   # Kairos adası (kairos/Sys.qml)
           ;;
       esac
     '';
@@ -202,7 +203,8 @@ in
       case "''${1:-status}" in
         toggle)
           makoctl mode -t do-not-disturb >/dev/null
-          systemctl --user kill --signal=SIGRTMIN+8 waybar.service || true
+          systemctl --user kill --signal=SIGRTMIN+8 waybar.service 2>/dev/null || true
+          touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr-island.refresh"   # Kairos adası (kairos/Sys.qml)
           ;;
         # Waybar: açılan paneldeki karo ve kapalı adadaki küçük işaret (mini:
         # yalnız AÇIKKEN görünür; boş metin modülü gizler).

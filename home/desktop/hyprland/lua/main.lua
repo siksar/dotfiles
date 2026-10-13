@@ -82,7 +82,7 @@ hl.config({
 
         -- Terminalden açılan GUI terminali "yutar", kapanınca terminal geri gelir.
         enable_swallow = true,
-        swallow_regex  = "^(com\\.mitchellh\\.ghostty)$",
+        swallow_regex  = "^(kitty)$",
 
         -- Kilit ekranı çökerse yeniden başlatılabilsin. Kurtarma (Ctrl+Alt+F3 TTY):
         --   hyprctl --instance 0 dispatch 'hl.dsp.exec_cmd("hyprlock")'

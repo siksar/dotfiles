@@ -1,4 +1,4 @@
-# Waybar — üst kenara yapışık ada; üstüne gelince kontrol paneline, SUPER+Space'te
+# Waybar — yalnız hypr.bar = "waybar" iken (varsayılan Kairos adası, kairos.nix). Üst kenara yapışık ada; üstüne gelince kontrol paneline, SUPER+Space'te
 # başlatıcıya (session.nix) büyür. Ölçüler island.nix. exclusive=false: boşluk look.lua'da.
 { config, lib, pkgs, osConfig ? { }, ... }:
 
@@ -70,8 +70,7 @@ let
     align = 0.0;
   };
 in
-lib.mkIf enabled {
-  stylix.targets.waybar.addCss = false;
+lib.mkIf (enabled && config.hypr.bar == "waybar") {
   # HM profilindeki bar fontu için fontconfig entegrasyonu şart.
   home.packages = [ barFont.package ];
   fonts.fontconfig.enable = true;
@@ -416,14 +415,14 @@ lib.mkIf enabled {
         interval = 5;
         format = "󰍛 {usage}%";
         tooltip-format = "CPU {usage}% · yük {load}";
-        on-click = "uwsm-app -- ghostty -e btop";
+        on-click = "uwsm-app -- kitty btop";
       };
 
       memory = {
         interval = 10;
         format = "󰘚 {percentage}%";
         tooltip-format = "RAM {used:0.1f} / {total:0.1f} GiB · swap {swapUsed:0.1f} GiB";
-        on-click = "uwsm-app -- ghostty -e btop";
+        on-click = "uwsm-app -- kitty btop";
       };
 
       "custom/dgpu" = {
@@ -434,7 +433,10 @@ lib.mkIf enabled {
     };
 
     # Arka bulanıklık: rules.lua "glass" layer_rule. Aynı renkler hypr-launcher CSS'inde (session.nix).
-    style = lib.mkAfter ''
+    # Renkler theme-sync.nix'ten (Ryoku paleti, yoksa Stylix).
+    style = ''
+      @import url("file://${config.xdg.cacheHome}/hypr-theme/colors.css");
+
       @define-color island alpha(@base00, 0.90);
       @define-color tile alpha(@base02, 0.55);
       @define-color tile-hover alpha(@base03, 0.55);

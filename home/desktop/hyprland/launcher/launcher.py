@@ -763,9 +763,9 @@ class Launcher:
     def search_apps(self, raw, q):
         if raw.startswith(">"):
             cmd = raw[1:].strip()
-            return ([Item(cmd or "Komut yaz…", "Terminalde çalıştır · ghostty",
+            return ([Item(cmd or "Komut yaz…", "Terminalde çalıştır · kitty",
                           "utilities-terminal-symbolic", "accent",
-                          run=(lambda: self.spawn([self.bin["uwsmApp"], "--", "ghostty", "-e",
+                          run=(lambda: self.spawn([self.bin["uwsmApp"], "--", "kitty",
                                                    "sh", "-c", cmd])) if cmd else None,
                           hint="Çalıştır")], "Komut")
         if not q:
@@ -1095,9 +1095,9 @@ class Launcher:
     def launch(self, a, action=None):
         uwsm = self.bin["uwsmApp"]
         if a.terminal and not action:
-            # uwsm'in -T yolu xdg-terminal-exec istiyor (kurulu değil): ghostty -e.
+            # uwsm'in -T yolu xdg-terminal-exec istiyor (kurulu değil): komut doğrudan kitty'ye.
             cmd = [t for t in shlex.split(a.info.get_commandline() or "") if not t.startswith("%")]
-            self.spawn([uwsm, "--", "ghostty", "-e", *cmd])
+            self.spawn([uwsm, "--", "kitty", *cmd])
         else:
             self.spawn([uwsm, "--", a.id + (":" + action if action else "")])
 
@@ -1180,6 +1180,7 @@ def main():
         settings.set_property("gtk-icon-theme-name", cfg.get("iconTheme", "Adwaita"))
         provider = Gtk.CssProvider()
         provider.load_from_path(cfg["css"])
+        state["provider"] = provider
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         app.hold()
@@ -1195,6 +1196,11 @@ def main():
         # tipi ve simge önbelleği hazır olsun — ilk SUPER+Space de anında açılsın.
         launcher.win.realize()
 
+    def reload_css(*_):
+        if "provider" in state:
+            state["provider"].load_from_path(cfg["css"])
+        return GLib.SOURCE_CONTINUE
+
     def quit_(*_):
         if "launcher" in state:
             state["launcher"].island.morph(None)
@@ -1205,6 +1211,8 @@ def main():
     app.connect("activate", lambda *_: None)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, quit_)
+    # SIGUSR1: palet değişti (theme-sync.py), CSS'i import'larıyla yeniden oku.
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, reload_css)
     sys.exit(app.run([sys.argv[0]]))
 
 
