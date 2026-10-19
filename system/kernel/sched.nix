@@ -69,6 +69,30 @@ let
     ${systemctl} start power-display.service || true
   '';
 
+  # scx 1.1.4 (nixpkgs pin'i 1.1.2): lavd p->scx.slice/dsq_vtime'a doğrudan yazmayı bıraktı
+  # (7.3 sched_ext bunu "deprecated" diye her attach'te ~10 satır basıyordu) ve setter'lara geçti.
+  # cargoDeps ayrıca verilmeli: overrideAttrs'teki cargoHash vendor türevine yansımıyor.
+  # Liste denetimi kapalı: 1.1.4 yeni zamanlayıcılar getirdi (eevdf, mavd, mlfq, nitosis).
+  # nixpkgs ≥ 1.1.4 olunca bu override'ı sil.
+  # BPF derleyicisi clang 22: cid-form zamanlayıcılar (eevdf, mavd, nitosis) clang < 22'yi reddediyor —
+  # arena belleğine memset adres alanı dönüşümü olmadan indiriliyor. Çekirdek de 22 ile (linux.nix).
+  scxRustscheds = pkgs.scx.rustscheds.overrideAttrs (o: rec {
+    version = "1.1.4";
+    src = pkgs.fetchFromGitHub {
+      owner = "sched-ext";
+      repo = "scx";
+      tag = "v${version}";
+      hash = "sha256-V+YokID74tDLR1urSeinsX3HePLBP9HFeo/NYMolH1A=";
+    };
+    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+      inherit src version;
+      pname = "scx_rustscheds";
+      hash = "sha256-ZXn8wko5rthNkpu6BaVciKDYb1CXUQvfSmH3iSSjLZ0=";
+    };
+    env = o.env // { BPF_CLANG = lib.getExe pkgs.llvmPackages_22.clang; };
+    doInstallCheck = false;
+  });
+
   # SIGKILL'de game-perf active kalır, fan/affinity yazıcıları susar → canlı gamerun PID'i yoksa durdur.
   gamePerfReap = pkgs.writeShellScript "game-perf-reap" ''
     ${systemctl} is-active --quiet game-perf.service || exit 0
@@ -111,7 +135,7 @@ in
 
   services.scx = {
     enable = true;
-    package = pkgs.scx.rustscheds;
+    package = scxRustscheds;
     scheduler = "scx_lavd";
     extraArgs = [ "--performance" ];
   };

@@ -35,6 +35,9 @@
             {
               NIX_CFLAGS_COMPILE =
                 prev + " -Wno-error=incompatible-pointer-types-discards-qualifiers";
+              # 7.3: dmem_cgroup_register_region() struct dmem_cgroup_init alıyor; 615.71.09'un
+              # conftest'i imzayı değil yalnız varlığı yokluyor. 615.78+ kendi probe'unu getirir → sil.
+              patches = (m.patches or [ ]) ++ [ ../kernel/linux/nvidia-open-7.3-dmem-cgroup.patch ];
             }
           );
         };

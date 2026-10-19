@@ -32,9 +32,8 @@
 
     # Proton-CachyOS. follows EKLEME: cache hash'leri kendi nixpkgs pin'ine bağlı.
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
-    # CachyOS çekirdeği (xddxdd): BORE + znver4, attic'ten iner. follows EKLEME.
-    # legacyPackages.linuxPackages-cachyos-* KULLANMA: kendi pin'i NVIDIA'yı düşürür;
-    # doğrusu power.nix'teki pkgs.linuxPackagesFor <çekirdek>.
+    # CachyOS çekirdek kalıbı (xddxdd): yalnız mkCachyKernel.nix kullanılır, bizim pkgs'imizle
+    # (system/kernel/linux.nix). Paketleri/attic önbelleği kullanılmıyor. follows EKLEME.
     cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel";
 
     # Ryoku masaüstü (system/desktop/ryoku.nix). Upstream kendi nixpkgs pin'ini önerir ama

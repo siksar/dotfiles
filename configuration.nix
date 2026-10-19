@@ -30,6 +30,7 @@ in
     ./system/drivers/usb-dac.nix
     ./system/drivers/firmware.nix
 
+    ./system/kernel/linux.nix
     ./system/kernel/power.nix
     ./system/kernel/power-display.nix
     ./system/kernel/sched.nix

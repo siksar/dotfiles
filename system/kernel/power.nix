@@ -1,20 +1,11 @@
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   services.power-profiles-daemon.enable = true;
 
   services.printing.enable = false;
 
-  # CachyOS bore-lto-zen4: -march=znver4 → başka CPU'da boot etmez.
-  # pkgs.linuxPackagesFor KASITLI: nvidia/acpi_call/aero_eg61h bizim pin'imizde kalır ve her
-  # çekirdek/sürücü bump'ında yerel derlenir (~15-25 dk).
-  boot.kernelPackages =
-    pkgs.linuxPackagesFor inputs.cachyos-kernel.packages.${pkgs.stdenv.hostPlatform.system}.linux-cachyos-bore-lto-zen4;
-
-  nix.settings = {
-    substituters       = [ "https://attic.xuyh0120.win/lantian" ];
-    trusted-public-keys = [ "lantian:EeAUQ+W+6r7EtwnmYjeVwx5kOGEBpjlBfPlzGlTNvHc=" ];
-  };
+  # Çekirdeğin kendisi linux.nix'te (7.3 + CachyOS + znver5); burada yalnız güç parametreleri.
 
   boot.initrd.kernelModules = [ "amdgpu" ];
 

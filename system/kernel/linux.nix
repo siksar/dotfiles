@@ -1,0 +1,136 @@
+# Çekirdek: kernel.org Linux 7.3 + CachyOS 7.3 tabanı + BORE + Zen 5 (-march=znver5), Clang ThinLTO -O3.
+# CachyOS'un 7.3 final sürümü yok (19 Eki 2026: yalnız cachyos-7.3-rc6-1) → taban yamasını
+# kendimiz çıkardık; köken ve yeniden üretme: linux/README.md.
+# xddxdd mkCachyKernel BİZİM pkgs'imizle çağrılır (kendi nixpkgs pin'i değil): derleyici, nvidia ve
+# dış modüller aynı clang'ı görür. Önbellek yok → her bump yerel derleme (~40-60 dk ThinLTO).
+{ lib, pkgs, inputs, ... }:
+
+let
+  # Çekirdek araç zinciri LLVM 22: nixpkgs'in GCC 16 ile derlediği lld 21 kısmi bağlamada (`ld -r`)
+  # adsız UNDEF semboller yazıyor (NixOS/nixpkgs#571232) → resolve_btfids bağlanmıyor, .ko'lar da
+  # aynı yoldan geçiyor. Düzeltme lld 22'de. Yalnız çekirdek için: kernelPackages bu çekirdeğin
+  # stdenv'ini (ve makeFlags'teki LLVM 22 yollarını) devraldığından dış modüller de 22 ile derlenir.
+  # lld_21 düzelince (nixos-unstable'a inince) bu extend silinebilir; AutoFDO profili aynı LLVM ile üretilmeli.
+  pkgsKernel = pkgs.extend (final: _: { llvmPackages = final.llvmPackages_22; });
+  mkCachyKernel = pkgsKernel.callPackage "${inputs.cachyos-kernel}/kernel-cachyos/mkCachyKernel.nix" { };
+
+  # AutoFDO: profil yoksa AUTOFDO_CLANG=y ile profil TOPLANABİLİR çekirdek derlenir (yalnız ek
+  # DWARF ayrımcıları, çalışma zamanı etkisi yok). scripts/kernel-afdo.sh profili buraya yazar;
+  # `git add` sonrası sonraki derleme profille optimize eder.
+  afdoProfile = ./linux/kernel.afdo;
+  hasAfdoProfile = builtins.pathExists afdoProfile;
+
+  kernel = mkCachyKernel {
+    pname = "linux-cachyos-zixar";
+    version = "7.3";
+
+    src = pkgsKernel.fetchurl {
+      url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz";
+      hash = "sha256-hzY8JPEOBjIes2J2VSEJTpRHH2v/i84taz5A858ASVM=";
+    };
+    # CachyOS 7.3 config'i (linux-cachyos-rc, 7.3.0-rc1 tabanlı); 7.3 final'de olddefconfig'ten geçer.
+    cachyosConfigFile = pkgsKernel.fetchurl {
+      url = "https://raw.githubusercontent.com/CachyOS/linux-cachyos/7269746718b4352087c1418f67e71bbf45fe3184/linux-cachyos-rc/config";
+      hash = "sha256-XlLOyfCohh9Irr0UO2KdQloMCddZXPI+YlLGUyZNBYw=";
+    };
+    # cpusched = null: mkCachyKernel BORE'u kendi yamalarından ÖNCE uygular, oysa BORE CachyOS
+    # tabanının üstüne yazılmış → üçü de `patches`'te, sırayla. cachyosPatchesSrc bu yüzden boş.
+    cachyosPatchesSrc = pkgs.emptyDirectory;
+    cpusched = null;
+    patches = [
+      ./linux/0001-cachyos-base-7.3.patch
+      ./linux/0002-bore-cachy-7.3.patch
+      ./linux/0003-x86-add-MZEN5.patch
+    ];
+
+    lto = "thin";
+    processorOpt = null; # MZEN5 aşağıda (CachyOS'ta yalnız MZEN4 var)
+    hzTicks = "1000";
+    # NO_HZ_FULL: RCU_NOCB → RCU_LAZY zinciri bunu istiyor (lazy RCU boşta -0.88 W, power.nix).
+    tickrate = "full";
+    preemptType = "full"; # PREEMPT_DYNAMIC: preempt=lazy|voluntary boot'ta denenebilir
+    ccHarder = true;
+    hugepage = "always";
+    autofdo = if hasAfdoProfile then afdoProfile else true;
+
+    # Sıra: xddxdd temel // CachyOS mkForce // bunlar (son söz). nixpkgs common-config ayrı modül
+    # olarak birleşir ve çelişen düz değer eval hatasıdır → hepsi mkForce (tek tek aramaya değmez).
+    structuredExtraConfig = with lib.kernel; {
+      SCHED_BORE = lib.mkForce yes;
+
+      # Zen 5 / Zen 5c. Çekirdek -mno-sse/-mno-avx ile derlenir → Zen 5'in yeni (vektör) komutları
+      # kullanılmaz; znver4'e göre fark yalnız zamanlama/maliyet modeli. Beklenti <%1, ölçülmedi.
+      GENERIC_CPU = lib.mkForce no;
+      MZEN4 = lib.mkForce no;
+      MZEN5 = lib.mkForce yes;
+      X86_NATIVE_CPU = lib.mkForce no;
+
+      # 16 iş parçacığı: cpumask tek kelimeye iner, per-cpu alanlar küçülür.
+      MAXSMP = lib.mkForce no;
+      NR_CPUS = lib.mkForce (freeform "32");
+
+      # Güvenlik azaltmaları derleme zamanında da kapalı (mitigations=off kullanıcı kararı):
+      # retpoline/rethunk thunk'ları, SLS int3'leri ve call-depth-tracking'in fonksiyon başına
+      # 16 bayt dolgusu (CALL_PADDING) kalkar → daha sıkı I-cache. Geri açmak yeniden derleme ister.
+      CPU_MITIGATIONS = lib.mkForce no;
+      MITIGATION_SLS = lib.mkForce no;
+      # IBT Intel CET; Zen 5'te çekirdek IBT yok → her fonksiyondaki endbr64 boş yer kaplıyor.
+      X86_KERNEL_IBT = lib.mkForce no;
+
+      # Sıcak yoldaki sertleştirmeler (her ayırma/kopya/syscall'da maliyet):
+      INIT_ON_ALLOC_DEFAULT_ON = lib.mkForce no; # sayfa önbelleği dahil her ayırmayı sıfırlıyordu
+      INIT_STACK_ALL_ZERO = lib.mkForce no;
+      INIT_STACK_NONE = lib.mkForce yes;
+      HARDENED_USERCOPY = lib.mkForce no;
+      SLAB_FREELIST_HARDENED = lib.mkForce no;
+      BUG_ON_DATA_CORRUPTION = lib.mkForce no;
+      LIST_HARDENED = lib.mkForce no;
+      SCHED_STACK_END_CHECK = lib.mkForce no;
+      RANDOMIZE_KSTACK_OFFSET_DEFAULT = lib.mkForce no;
+      KMALLOC_PARTITION_RANDOM = lib.mkForce no; # kmalloc'u rastgele kopya önbelleklere bölüyordu
+
+      # Ayırma profillemesi: nixpkgs açık + varsayılan etkin zorluyor (CachyOS kapalı). Her
+      # ayırmada sayaç günceller ve ayırma noktalarının __FILE__ yollarını modüllere gömer →
+      # nvidia-open çıktısı -dev'e referans verip allowedReferences'a takılıyordu.
+      MEM_ALLOC_PROFILING = lib.mkForce no;
+      MEM_ALLOC_PROFILING_ENABLED_BY_DEFAULT = lib.mkForce no;
+
+      # Modüller zstd: xz'den hızlı açılır (modprobe/boot); kmod --with-zstd.
+      MODULE_COMPRESS_XZ = lib.mkForce no;
+      MODULE_COMPRESS_ZSTD = lib.mkForce yes;
+
+      # Bu makinede olamayacak alt sistemler: yalnız derleme süresi/boyut (autoModules hepsini
+      # modül yapıyordu). USB ile takılabilecek sınıflara (depolama, HID, ses, ağ, UVC, gamepad) dokunulmadı.
+      XEN = lib.mkForce no;
+      HYPERV = lib.mkForce no;
+      STAGING = lib.mkForce no;
+      INFINIBAND = lib.mkForce no;
+      ISDN = lib.mkForce no;
+      ATM = lib.mkForce no;
+      PCCARD = lib.mkForce no;
+      MEDIA_DIGITAL_TV_SUPPORT = lib.mkForce no;
+      MEDIA_ANALOG_TV_SUPPORT = lib.mkForce no;
+      DRM_I915 = lib.mkForce no;
+      DRM_XE = lib.mkForce no;
+      DRM_RADEON = lib.mkForce no;
+      DRM_NOUVEAU = lib.mkForce no; # nvidia-open kullanılıyor; NixOS nouveau'yu zaten kara listeye alıyor
+      CHROME_PLATFORMS = lib.mkForce no;
+      SURFACE_PLATFORMS = lib.mkForce no;
+    };
+  };
+in
+{
+  boot.kernelPackages = pkgs.linuxPackagesFor kernel;
+
+  # Toplama evresinde vmlinux (dev çıktısı) GC'ye gitmesin: kernel-afdo.sh profili boot edilen
+  # çekirdeğin vmlinux'undan üretir. Profil depoya girince sabitleme kalkar.
+  system.extraDependencies = lib.optional (!hasAfdoProfile) kernel.dev;
+
+  boot.kernelParams = [
+    # Bus-lock #DB tuzağı: split_lock_mitigate=0 zaten gecikme cezası vermiyor ama her kilitli
+    # bölünmüş erişim yine trap. Eski oyunlar (Proton) bunu sık yapar.
+    "split_lock_detect=off"
+    # auditd yok (security.audit kapalı) → syscall audit bağlamı hiç kurulmasın.
+    "audit=0"
+  ];
+}
