@@ -1,7 +1,12 @@
 { lib, pkgs, ... }:
 
+let
+  # Kor Merkezi (lib/kor): uygulama modüllerini aç/kapa + ek kullanıcı paketleri (configuration.nix'teki gibi).
+  kor = (import ./lib/kor { inherit lib; }).v;
+  on = cond: path: lib.optional cond path;
+in
 {
-  imports = [
+  imports = lib.flatten [
     ./home/shell/fish.nix
     ./home/shell/starship.nix
     ./home/shell/kitty.nix
@@ -11,22 +16,31 @@
 
     ./home/desktop/hyprland
 
-    ./home/apps/vesktop.nix
-    ./home/apps/zen.nix
-    ./home/apps/helium.nix
-    ./home/apps/brave.nix
-    ./home/apps/media.nix
-    ./home/apps/games.nix
-    ./home/apps/minecraft.nix
-    ./home/apps/emu.nix
-    ./home/apps/opencode.nix
-    ./home/apps/antigravity.nix
-    ./home/apps/downloads.nix
-    ./home/apps/streamrip.nix
-    ./home/apps/lollypop.nix
-    ./home/apps/syncthing.nix
-    ./home/apps/backup.nix
+    (on kor.apps.vesktop ./home/apps/vesktop.nix)
+    (on kor.apps.zen ./home/apps/zen.nix)
+    (on kor.apps.helium ./home/apps/helium.nix)
+    (on kor.apps.brave ./home/apps/brave.nix)
+    (on kor.apps.media ./home/apps/media.nix)
+    (on kor.apps.games ./home/apps/games.nix)
+    (on kor.apps.minecraft ./home/apps/minecraft.nix)
+    (on kor.apps.emu ./home/apps/emu.nix)
+    (on kor.apps.opencode ./home/apps/opencode.nix)
+    (on kor.apps.jcode ./home/apps/jcode.nix)
+    (on kor.apps.antigravity ./home/apps/antigravity.nix)
+    (on kor.apps.downloads ./home/apps/downloads.nix)
+    (on kor.apps.streamrip ./home/apps/streamrip.nix)
+    (on kor.apps.lollypop ./home/apps/lollypop.nix)
+    (on kor.apps.syncthing ./home/apps/syncthing.nix)
+    (on kor.apps.backup ./home/apps/backup.nix)
+
+    # Kor Merkezi: bu ayarların GUI'si + korctl + gece kipi.
+    ./home/apps/kor-center.nix
   ];
+
+  # Kor Merkezi → Paketler → Kullanıcı paketleri (nixpkgs adı; bulunamayan uyarıyla atlanır).
+  home.packages = lib.concatMap (a:
+    let p = lib.attrByPath (lib.splitString "." a) null pkgs; in
+    if p == null then lib.warn "kor: nixpkgs'te '${a}' yok, atlandı" [ ] else [ p ]) kor.packages.home;
 
   home.username      = "zixar";
   home.homeDirectory = "/home/zixar";

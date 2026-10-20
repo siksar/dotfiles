@@ -1,21 +1,16 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
-  # claude-code pini: Opus 5.5 için 2.1.280+ gerekli, nixpkgs geride. Manifestten yalnız
-  # version + linux-x64 binary/checksum okunur. GEÇİCİ: nixpkgs yetişince sil
-  # (nix eval --raw github:nixos/nixpkgs/nixos-unstable#claude-code.version).
-  claude-code-280 = pkgs.claude-code.override {
-    manifest = {
-      version = "2.1.280";
-      platforms.linux-x64 = {
-        binary = "claude.zst";
-        checksum = "27910e2ae704d8f2e8024897d8fdf1e7710807baf4f6982c0e3797c058315384";
-      };
-    };
-  };
+  # Kor Merkezi (lib/kor): modül aç/kapa + ek paketler. Değer dosyadan, config'ten değil →
+  # imports'ta güvenle kullanılır. Sıra korunur (paket listesinin sırası drvPath'e girer).
+  kor = (import ./lib/kor { inherit lib; }).v;
+  on = cond: path: lib.optional cond path;
+  korPkgs = lib.concatMap (a:
+    let p = lib.attrByPath (lib.splitString "." a) null pkgs; in
+    if p == null then lib.warn "kor: nixpkgs'te '${a}' yok, atlandı" [ ] else [ p ]) kor.packages.system;
 in
 {
-  imports = [
+  imports = lib.flatten [
     ./hardware-configuration.nix
     ./system/nix.nix
 
@@ -42,15 +37,15 @@ in
     ./system/init/locale.nix
 
     ./system/net/core.nix
-    ./system/net/sqm.nix
-    ./system/net/vpn.nix
-    ./system/net/censorship.nix
-    ./system/net/localsend.nix
-    ./system/net/syncthing.nix
+    (on kor.apps.sqm ./system/net/sqm.nix)
+    (on kor.apps.vpn ./system/net/vpn.nix)
+    (on kor.apps.censorship ./system/net/censorship.nix)
+    (on kor.apps.localsend ./system/net/localsend.nix)
+    (on kor.apps.syncthing ./system/net/syncthing.nix) # yalnız HM Syncthing'in portları
     ./system/net/geoclue.nix
 
     ./system/sound.nix
-    ./system/virt.nix
+    (on kor.apps.virt ./system/virt.nix)
 
     ./system/security/users.nix
     ./system/security/keyring.nix
@@ -63,20 +58,21 @@ in
     ./system/desktop/ryoku.nix
     ./system/desktop/external-display.nix
 
-    ./usr/steam.nix
-    ./usr/netflix.nix
-    ./usr/github-copilot.nix
-    ./usr/claude-desktop.nix
+    (on kor.apps.steam ./usr/steam.nix)
+    (on kor.apps.dlss5 ./usr/dlss5.nix)
+    (on kor.apps.netflix ./usr/netflix.nix)
+    (on kor.apps.copilot ./usr/github-copilot.nix)
+    (on kor.apps.claudeDesktop ./usr/claude-desktop.nix)
     ./usr/aero-eg61h.nix
   ];
 
 
   # İki oturum: Hyprland (UWSM, HM rice'ı; varsayılan) ve Ryoku (SDDM'de seçilir).
   desktop.hyprland.enable = true;
-  desktop.ryoku.enable = true;
+  desktop.ryoku.enable = kor.apps.ryoku; # Kor Merkezi → Uygulamalar
 
   # HDMI portu muxsuz, doğrudan dGPU'ya bağlı.
-  desktop.externalDisplay.enable = true;
+  desktop.externalDisplay.enable = kor.apps.externalDisplay;
   services.displayManager.defaultSession = "hyprland-uwsm";
 
   programs.dconf.enable = true;
@@ -107,12 +103,12 @@ in
     nixfmt  # ağaç geneli çalıştırma: hizalı yorumları bozar
     jq
 
-    claude-code-280
+    claude-code
     codex
     opencode
 
     dualsensectl
-  ];
+  ] ++ korPkgs; # Kor Merkezi → Paketler → Sistem paketleri
 
   system.stateVersion = "26.05";
 }
