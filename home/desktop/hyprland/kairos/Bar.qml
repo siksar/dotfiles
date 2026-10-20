@@ -1,7 +1,7 @@
-// Bir çıkışın ada penceresi (Kairos'un Scene'i). Pencere adanın en büyük
-// hâlini baştan taşır ve hiç yeniden boyutlanmaz; girişi yalnız üç gövdeye
-// maskeler, yalnız dinlenme bandını ayırır: döşeli pencereler hapı aşar, açılan
-// ada onların üstüne taşar (yüzen ada).
+// Bir çıkışın ada penceresi. Pencere adanın en büyük hâlini baştan taşır ve hiç
+// yeniden boyutlanmaz; girişi yalnız gövdeye maskeler, yalnız dinlenme bandını
+// ayırır: döşeli pencereler hapı aşar, açılan kart onların üstüne taşar.
+// 17 Eki 2026: Kairos'un üç balonlu adası (Island.qml) yerine Kor adası (KorBar.qml).
 
 import QtQuick
 import Quickshell
@@ -11,28 +11,32 @@ PanelWindow {
     id: win
 
     required property var sys
+    property var cfg: null
     property bool launcherOpen: false
     signal powerRequested()
+    signal launcherRequested()
 
+    readonly property alias kor: island
     readonly property real restWidth: island.restWidth
     readonly property real topGap: island.topGap
     readonly property real restHeight: island.restHeight
 
     color: "transparent"
     exclusionMode: ExclusionMode.Normal
+    // Kor Merkezi → Bar: "Pencereler barın altına girmesin" kapalıysa band 0.
     exclusiveZone: island.band
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "hypr-island"
-    WlrLayershell.keyboardFocus: island.quickOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: island.panel !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    anchors { top: true; left: true; right: true }
-    implicitHeight: island.reach
+    // Üst ya da alt kenar (Kor Merkezi → Bar → Konum).
+    anchors { top: !island.atBottom; bottom: island.atBottom; left: true; right: true }
+    implicitHeight: island.reach + island.topGap
 
     // Giriş yalnız gövdelerde; aradaki şerit tıkları alttaki pencerelere geçirir.
     mask: Region {
-        item: island.clockItem
-        Region { item: island.musicItem }
-        Region { item: island.wsItem }
+        item: island.pillItem
+        Region { item: island.cardItem }
     }
 
     // "Uyanık tut" karosu: her çıkışın penceresi taşır, biri yeter.
@@ -41,14 +45,16 @@ PanelWindow {
         enabled: win.sys.awake
     }
 
-    Island {
+    KorBar {
         id: island
         sys: win.sys
+        cfg: win.cfg
         window: win
-        y: island.topGap
-        // Saatin dinlenme merkezi ekranın orta çizgisine: orada dinlenir, orada büyür.
-        x: Math.round(win.width / 2 - island.clockRestCentre)
+        // Tam genişlik: hap hizaya göre (sol/orta/sağ) KorBar içinde yerleşir.
+        x: 0
+        y: island.atBottom ? win.height - island.height - island.topGap : island.topGap
         suspended: win.launcherOpen
         onPowerRequested: win.powerRequested()
+        onLauncherRequested: win.launcherRequested()
     }
 }

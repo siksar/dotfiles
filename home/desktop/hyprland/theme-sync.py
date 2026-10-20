@@ -9,6 +9,7 @@ bıraktığı include/import hedeflerini ~/.cache/hypr-theme'e yazar:
   gtk.css        GTK 3/4 (Stylix'in gtk şablonu, canlı renklerle)
   mako           mako include'u (renkler + aciliyet bölümleri)
   hyprlock.conf  hyprlock source'u ($rk_* değişkenleri + duvar kağıdı)
+  ryoku-colors.json  Kairos adasının Scheme.qml'i (Ryoku'nunkinin kopyası ya da Kor)
 
 Duvar kağıdı UWSM'de de seçilebilir (Super+W → ryogami, ryoku-bridge.nix); orada
 paleti üretecek ryoku-shell yok. outputs.json colors.json'dan yeniyse palet Ryoku'nun
@@ -17,6 +18,9 @@ yazılır, terminal şablonları (kitty/ghostty/tmux/fish) Ryoku'nun matugen şa
 aynı ayarlarla basılır — ikisi de Ryoku'nun kendi çıktısıyla bayt bayt aynı.
 
 Ryoku hiç çalışmadıysa (dosya yok) Stylix paleti ve resmi geçer (--fallback).
+--fixed (Kor, kor.nix): Ryoku izlenmez; palet ve resim her zaman --fallback'ten,
+Kairos adasının rolleri --roles'tan (ryoku-colors.json). Ryoku'nun ortak dosyalarına
+(colors.json, terminal şablonları) yazılmaz.
 --render-only: yalnız dosyalar (HM etkinleştirmesi); yoksa değişen parçalar canlı
 yenilenir: awww geçişi, waybar SIGUSR2, makoctl reload, başlatıcı SIGUSR1,
 kitty SIGUSR1, ghostty SIGUSR2, GTK tema çevirmesi.
@@ -215,9 +219,17 @@ def light(pal):
     return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.5
 
 
-def render(pal, walls, gtk_template):
+def render(pal, walls, gtk_template, roles):
     os.makedirs(OUT, exist_ok=True)
     b = pal
+
+    # Ada Ryoku'nun ortak colors.json'unu değil bunu okur (kairos.nix yaması).
+    src = roles or COLORS
+    try:
+        with open(src) as f:
+            write(os.path.join(OUT, "ryoku-colors.json"), f.read())
+    except OSError:
+        pass
 
     write(os.path.join(OUT, "colors.css"), "".join(
         f"@define-color {k} #{v};\n" for k, v in sorted(pal.items())))
@@ -234,7 +246,7 @@ def render(pal, walls, gtk_template):
           re.sub(r"\{\{(base0[0-9A-F])-(hex|dec-r|dec-g|dec-b)\}\}", mustache, tpl))
 
     write(os.path.join(OUT, "mako"), f"""\
-background-color=#{b['base00']}D9
+background-color=#{b['base01']}C7
 border-color=#{b['base03']}8C
 text-color=#{b['base05']}
 progress-color=over #{b['base0D']}66
@@ -262,6 +274,8 @@ $rk_fg_dim = rgba({b['base05']}cc)
 $rk_outer = rgb({b['base03']})
 $rk_fail = rgb({b['base08']})
 $rk_check = rgb({b['base0A']})
+$rk_accent = rgb({b['base0D']})
+$rk_surface = rgb({b['base02']})
 """)
 
 
@@ -310,16 +324,22 @@ def main():
     ap.add_argument("--gtk-template", required=True)
     ap.add_argument("--fish-colors", required=True, help="Ryoku katmanındaki fish renk dosyası")
     ap.add_argument("--render-only", action="store_true")
+    ap.add_argument("--fixed", action="store_true", help="sabit tema (Kor): Ryoku'yu izleme")
+    ap.add_argument("--roles", help="--fixed: adanın Material rolleri (JSON)")
     a = ap.parse_args()
 
     with open(a.fallback) as f:
         fallback = json.load(f)
-    if not a.render_only:
+    if not a.render_only and not a.fixed:
         os.makedirs(OUT, exist_ok=True)
         regen_palette(a.fish_colors)
-    pal = palette(fallback["colors"])
-    walls = wallpapers(fallback["wallpaper"])
-    render(pal, walls, a.gtk_template)
+    if a.fixed:
+        pal = {k: v.lower().lstrip("#") for k, v in fallback["colors"].items()}
+        walls = {"*": fallback["wallpaper"]}
+    else:
+        pal = palette(fallback["colors"])
+        walls = wallpapers(fallback["wallpaper"])
+    render(pal, walls, a.gtk_template, a.roles if a.fixed else None)
     if a.render_only:
         return
 

@@ -37,10 +37,11 @@ Item {
     // Ryoku oturumuyla ortak; yazma yolu (ryoku-shell soketi) burada kullanılmaz.
     KS.IslandSettings { id: cfg }
 
-    readonly property color fill: R.Theme.shadow
-    // Hap zemini: hafif saydam, arkası Hyprland bulanıklığı (rules.lua hypr-island).
+    // Kor: yuzey (#221c17), siyah değil — cam sıcak kalsın (17 Eki 2026, Claude Design).
+    readonly property color fill: R.Theme.surfaceContainer
+    // Hap zemini: yuzey-cam %78, arkası Hyprland bulanıklığı (rules.lua hypr-island).
     // Kenar çizgisi yok; şekli gölge ve cam ayırır. Mürekkep opak fill'den hesaplanır.
-    readonly property color glass: Qt.rgba(fill.r, fill.g, fill.b, 0.82)
+    readonly property color glass: Qt.rgba(fill.r, fill.g, fill.b, 0.78)
     readonly property color ink: R.Theme.ink(fill, 7)
     readonly property color accent: R.Theme.primary
 

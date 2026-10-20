@@ -26,13 +26,16 @@ let
 
   sync = pkgs.writeShellApplication {
     name = "hypr-theme-sync";
-    runtimeInputs = with pkgs; [ awww ffmpeg-headless glib mako procps systemd ];
+    # glib yerine şemalı gsettings (scripts.nix): yoksa gtk_retheme sessizce hiçbir şey yapmıyordu.
+    runtimeInputs = (with pkgs; [ awww ffmpeg-headless mako procps systemd ])
+      ++ [ (import ./scripts.nix { inherit pkgs; }).gsettings ];
     text = ''
       export PATH="$PATH:${ryokuPath}"
       exec ${lib.getExe pkgs.python3} ${./theme-sync.py} \
         --fallback ${fallback} \
         --fish-colors ${ryokuLayer}/fish/conf.d/ryoku-colors.fish \
-        --gtk-template ${inputs.stylix}/modules/gtk/gtk.css.mustache "$@"
+        --gtk-template ${inputs.stylix}/modules/gtk/gtk.css.mustache \
+        ${lib.optionalString (config.hypr.theme == "kor") "--fixed --roles ${config.hypr.korRoles}"} "$@"
     '';
   };
 

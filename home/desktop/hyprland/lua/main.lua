@@ -7,6 +7,11 @@
 --
 -- API'nin tam tanımı: /run/current-system/sw/share/hypr/stubs/hl.meta.lua
 -- (lua dizinindeki .luarc.json editöre bunu gösterir).
+--
+-- Değerler Kor Merkezi'nden (kor.lua → K, lib/kor/schema.json); yorumlardaki sayılar varsayılan.
+
+local K = require("kor").K
+local I = K.input
 
 -------------------------------------------------------------------------------
 -- MONİTÖRLER
@@ -17,9 +22,9 @@
 -- Gerçek tazeleme VRR'la içeriğe göre iner (misc.vrr fişe bağlı: power_sync aşağıda).
 hl.monitor({
     output   = "eDP-1",
-    mode     = "2560x1600@165",
+    mode     = K.display.mode, -- 2560x1600@165
     position = "0x0",
-    scale    = 1,
+    scale    = K.display.scale,
 })
 
 -- Harici ekran (HDMI muxsuz, dGPU'da — external-display.nix): tercih edilen mod,
@@ -32,34 +37,41 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 
 hl.config({
     input = {
-        kb_layout    = "us", -- system/init/locale.nix ile aynı
-        repeat_rate  = 35,
-        repeat_delay = 250,
-        follow_mouse = 1,
-        sensitivity  = 0,
+        kb_layout    = I.kb_layout, -- system/init/locale.nix ile aynı (us)
+        kb_variant   = I.kb_variant,
+        kb_options   = I.kb_options,
+        numlock_by_default = I.numlock,
+        repeat_rate  = I.repeat_rate,  -- 35
+        repeat_delay = I.repeat_delay, -- 250
+        follow_mouse = I.follow_mouse,
+        sensitivity  = I.sensitivity,
+        accel_profile = I.accel_profile,
+        natural_scroll = I.natural_scroll,
         touchpad = {
-            natural_scroll       = true,
-            tap_to_click         = true,
-            disable_while_typing = true,
-            clickfinger_behavior = true, -- iki parmakla bas = sağ tık (bölgeye bakmaz)
-            scroll_factor        = 0.6,
+            natural_scroll       = I.touchpad.natural_scroll,
+            tap_to_click         = I.touchpad.tap_to_click,
+            disable_while_typing = I.touchpad.disable_while_typing,
+            clickfinger_behavior = I.touchpad.clickfinger, -- iki parmakla bas = sağ tık (bölgeye bakmaz)
+            scroll_factor        = I.touchpad.scroll_factor, -- 0.6
         },
     },
     gestures = {
         workspace_swipe_create_new = true,
     },
     cursor = {
-        hide_on_key_press = true, -- yazarken imleç gizlenir, fareyle geri gelir
+        hide_on_key_press = K.hypr.hide_cursor_typing, -- yazarken imleç gizlenir, fareyle geri gelir
     },
     binds = {
-        workspace_back_and_forth = true, -- bulunduğun alanın tuşu = bir öncekine dön
+        workspace_back_and_forth = K.hypr.workspace_back_and_forth, -- bulunduğun alanın tuşu = bir öncekine dön
         allow_workspace_cycles   = true,
     },
 })
 
 -- 3 parmak yatay: çalışma alanı. 3 parmak yukarı: karalama alanı (binds.lua SUPER+`).
-hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
-hl.gesture({ fingers = 3, direction = "up", action = "special", workspace_name = "scratch" })
+if I.gestures then
+    hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+    hl.gesture({ fingers = 3, direction = "up", action = "special", workspace_name = "scratch" })
+end
 
 -------------------------------------------------------------------------------
 -- DAVRANIŞ
@@ -74,14 +86,14 @@ hl.config({
         -- vrr burada YOK: fişe bağlı, aşağıdaki power_sync() yazar.
 
         -- Uykudaki ekranı herhangi bir girdi uyandırsın (hypridle dpms off sonrası).
-        mouse_move_enables_dpms = true,
-        key_press_enables_dpms  = true,
+        mouse_move_enables_dpms = K.hypr.wake_on_input,
+        key_press_enables_dpms  = K.hypr.wake_on_input,
 
         -- Bağlantıya tıklayınca tarayıcı öne gelsin (xdg-activation).
-        focus_on_activate = true,
+        focus_on_activate = K.hypr.focus_on_activate,
 
         -- Terminalden açılan GUI terminali "yutar", kapanınca terminal geri gelir.
-        enable_swallow = true,
+        enable_swallow = K.hypr.swallow,
         swallow_regex  = "^(kitty)$",
 
         -- Kilit ekranı çökerse yeniden başlatılabilsin. Kurtarma (Ctrl+Alt+F3 TTY):
@@ -91,7 +103,7 @@ hl.config({
     render = {
         -- Tam ekran oyun/videoda kompozisyonu atla (yalnız içerik türü "game"
         -- bildirenlerde: auto). Gecikme ve güç kazancı.
-        direct_scanout = 2,
+        direct_scanout = K.hypr.direct_scanout,
     },
     ecosystem = {
         no_update_news    = true,
@@ -102,8 +114,9 @@ hl.config({
 -------------------------------------------------------------------------------
 -- VRR FİŞE BAĞLI (5 Eki 2026, ölçümle)
 -------------------------------------------------------------------------------
--- Fişte 1 = her zaman açık (4 Eki 2026 kullanıcı isteği: masaüstünde de
--- değişken tazeleme). Pilde 3 = yalnız tam ekran video/oyun (içerik türü
+-- Fişte 0 (18 Eki 2026, settings.json): masaüstünde "hep açık" (1) panelde
+-- parlaklık titremesi yaptı; canlı A/B'de vrr=0 ile kesildi. 4 Eki'deki
+-- "fişte 1" isteği bununla kalktı. Pilde 3 = yalnız tam ekran video/oyun (içerik türü
 -- bildirenler). Neden: VRR açık panelde PSR (panelin kendini tazelemesi) HİÇ
 -- devreye girmiyor — psr_state 0 kalıyor, kapatınca 6'ya (PSR_STATE3) iniyor.
 -- Pilde statik masaüstünde ölçülen bedel 6.09 → 5.40 W, −0.70 W (boşta
@@ -111,11 +124,12 @@ hl.config({
 --
 -- Tetikleyici: oturum açılışı/config yüklemesi (bu dosya) + fiş olayı
 -- (system/kernel/power-display.nix → power-display-user → `hyprctl eval
--- 'power_sync()'`). Pilde de her zaman açık istenirse: aşağıdaki 3'ü 1 yap.
+-- 'power_sync()'`). Pilde de her zaman açık istenirse: Kor Merkezi'nde "VRR (pilde)" = Hep.
 function power_sync()
     local f = io.open("/sys/class/power_supply/ACAD/online")
     local ac = f and f:read("*l") or "1"
     if f then f:close() end
-    hl.config({ misc = { vrr = (ac == "0") and 3 or 1 } })
+    -- Kor Merkezi → Pencereler → Ekran (varsayılan: fişte 1, pilde 3).
+    hl.config({ misc = { vrr = (ac == "0") and K.display.vrr_battery or K.display.vrr_ac } })
 end
 power_sync()

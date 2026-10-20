@@ -1,24 +1,27 @@
-// Şarkı sözleri yüzeyi (Super+M), UWSM Hyprland oturumu. Ryoku'daki `lyrics` bar
-// eklentisinin (~/ryoku-plugins/lyrics) servisi ve paneli burada ryoku-shell'siz
-// koşar: Main.qml (MPRIS + LRCLIB) ve Panel.qml (kayan sözler) eklentiyle aynı
-// dosyalar; bu giriş onlara sahte bir pluginApi verip paneli odaktaki ekranın
-// üstünde, adanın altında cam bir kartta açar. Tema Ryoku.PluginKit'ten
-// (~/.cache/ryoku/colors.json, theme-sync'in yazdığı palet).
+// Şarkı sözleri kartı (Super+M), UWSM Hyprland oturumu. ryoku-qs ile koşar:
+// Main.qml (MPRIS + LRCLIB) veriyi, KorCard.qml (Kor tasarımı) kartı çizer.
+// Kart ekranın üst ortasında, üst bardan 8 px aşağıda süzülür; dışarı tık ve
+// Esc kapatır. Renkler KorCard'da sabit; Ryoku temasına bağlı değil.
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import Ryoku.PluginKit.Singletons
 
 ShellRoot {
     id: root
 
     // Açık olduğu çıkışın adı; "" kapalı.
     property string openOn: ""
+
+    // Kartın üst kenarı (ekran px): üst bar 8 px boşluk + 36 px yükseklik, kart 8 px altında.
+    readonly property int cardTop: 52
+    // Gölgenin sığması için kartın çevresindeki boş pay (px).
+    readonly property int shadowPad: 48
 
     function toggle() {
         if (root.openOn !== "") {
@@ -29,8 +32,7 @@ ShellRoot {
         root.openOn = mon ? mon.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
     }
 
-    // Eklenti sözleşmesinin bu oturumda gereken kısmı. Ayarlar varsayılanda
-    // (turuncu, bar satırı yok); panel açık/kapalıyı buradan okur.
+    // Eklenti sözleşmesinin bu oturumda gereken kısmı (Main.qml pluginSettings okur).
     QtObject {
         id: api
         readonly property var mainInstance: svc
@@ -42,25 +44,11 @@ ShellRoot {
         function saveSetting(key, value) {}
     }
 
-    // Kartın yeri: serbest alanın kesri (0..1), her ekranda aynı oranda. Sürükleme
-    // bitince ~/.local/state/hypr-lyrics.json'a yazılır (sabit yol: statePath
-    // yapılandırma yoluna bağlı, store yolu her derlemede değişir).
-    FileView {
-        id: posFile
-        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/hypr-lyrics.json"
-        blockLoading: true
-        printErrors: false
-        JsonAdapter {
-            id: pos
-            property real px: 0.5   // varsayılan: üst orta
-            property real py: 0
-            function save() { posFile.writeAdapter(); }
-        }
-    }
-
     Main {
         id: svc
         pluginApi: api
+        // Saati yalnız açık kart okur.
+        needClock: root.openOn !== ""
     }
 
     // Hyprland: hl.dsp.global("hypr-lyrics:toggle") — süreç doğmaz.
@@ -88,121 +76,73 @@ ShellRoot {
             // Kapanış hareketi bitene dek yüzey yerinde kalır.
             Timer {
                 id: hold
-                interval: 360
+                interval: 440
             }
             onOpenChanged: if (!perScreen.open) hold.restart()
 
             LazyLoader {
                 active: perScreen.open || hold.running
 
-                // Yüzey tam ekran ve saydam; girdi yalnız kartta (mask), kart içinde
-                // serbestçe sürüklenir. Yüzeyi taşımak her adımda layer'ı yeniden
-                // yapılandırıp imleci kaydırırdı. Bar'ın ayırdığı şerit dışarıda kalır.
                 PanelWindow {
                     id: win
                     screen: perScreen.modelData
                     WlrLayershell.namespace: "hypr-lyrics"
                     WlrLayershell.layer: WlrLayer.Top
                     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-                    exclusionMode: ExclusionMode.Normal
+                    // Pencere tüm ekranı kaplar ama girdi yalnız kartta (mask); bar
+                    // ve pencereler kartın dışında aynen çalışır.
+                    exclusionMode: ExclusionMode.Ignore
                     anchors { top: true; bottom: true; left: true; right: true }
                     color: "transparent"
                     mask: Region { item: card }
 
-                    readonly property int edge: 10
-                    // Kartın gidebildiği alan (px); konum bunun içinde kesir olarak saklanır.
-                    readonly property real roomX: Math.max(0, win.width - card.width - 2 * edge)
-                    readonly property real roomY: Math.max(0, win.height - card.height - 2 * edge)
+                    // Dışarı tık kapatır; tıklama yine alttaki pencereye gider.
+                    HyprlandFocusGrab {
+                        windows: [win]
+                        active: perScreen.open
+                        onCleared: root.openOn = ""
+                    }
 
-                    // Sabit: dışarı tıklamak kapatmaz; yalnız Super+M (ya da kart
-                    // odaktayken Esc).
+                    // Çerçeve: gölge ve açılış hareketi burada; kart içinde.
+                    Item {
+                        id: frame
+                        readonly property int pad: root.shadowPad
+                        width: card.width + 2 * frame.pad
+                        height: card.height + 2 * frame.pad
+                        x: Math.round((win.width - frame.width) / 2)
+                        y: root.cardTop - frame.pad
 
-                    Rectangle {
-                        id: card
-                        width: 420
-                        height: panel.implicitHeight
-                        x: win.edge + Math.round(pos.px * win.roomX)
-                        y: win.edge + Math.round(pos.py * win.roomY)
-                        radius: 18
-                        color: Qt.rgba(Theme.cardTop.r, Theme.cardTop.g, Theme.cardTop.b, 0.72)
-                        border.width: 1
-                        border.color: Qt.rgba(svc.ink.r, svc.ink.g, svc.ink.b, grip.active ? 0.6 : 0.28)
-                        Behavior on border.color { ColorAnimation { duration: 220 } }
-                        clip: true
-                        focus: true
-                        Keys.onEscapePressed: root.openOn = ""
-
-                        // Açılış: yukarıdan süzülüp belirir; yavaş ve yumuşak. Kayma
-                        // x/y'de değil Translate'te: sürüklerken konum animasyonsuz kalsın.
+                        // Açılış: yukarıdan süzülüp belirir; yavaş ve yumuşak.
                         property bool shown: false
-                        Component.onCompleted: Qt.callLater(() => card.shown = Qt.binding(() => perScreen.open))
-                        opacity: card.shown ? 1 : 0
-                        scale: card.shown ? 1 : 0.97
+                        Component.onCompleted: Qt.callLater(() => frame.shown = Qt.binding(() => perScreen.open))
+                        opacity: frame.shown ? 1 : 0
+                        scale: frame.shown ? 1 : 0.97
                         transformOrigin: Item.Top
                         transform: Translate {
-                            y: card.shown ? 0 : -14
+                            y: frame.shown ? 0 : -14
                             Behavior on y { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
                         }
-                        Behavior on opacity { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
                         Behavior on scale   { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
 
-                        Panel {
-                            id: panel
-                            width: parent.width
-                            pluginApi: api
-                            widthBudget: 420
-                            active: perScreen.open
+                        // Gölge: 0 12px 32px rgba(0,0,0,0.45). Katman efekti, kartla birlikte.
+                        layer.enabled: true
+                        layer.effect: MultiEffect {
+                            shadowEnabled: true
+                            shadowColor: "#000000"
+                            shadowOpacity: 0.45
+                            shadowBlur: 0.6
+                            shadowHorizontalOffset: 0
+                            shadowVerticalOffset: 12
                         }
 
-                        // Tutamak: üstte ince hap; başlık bölgesinin tamamı sürükler.
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 5
-                            width: grip.active ? 52 : 36
-                            height: 4
-                            radius: 2
-                            color: svc.ink
-                            opacity: grip.active ? 0.85 : (gripHover.hovered ? 0.6 : 0.3)
-                            Behavior on width   { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                            Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                        }
-
-                        // Başlık (kapak + ad) sürükleme bölgesi; sözler listesi kendi
-                        // kaydırmasını korusun diye onun dışında. Çift tık: varsayılan yer.
-                        Item {
-                            width: parent.width
-                            height: 80
-                            HoverHandler {
-                                id: gripHover
-                                cursorShape: grip.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            }
-                            DragHandler {
-                                id: grip
-                                target: null
-                                property real sx: 0
-                                property real sy: 0
-                                onActiveChanged: {
-                                    if (active) {
-                                        sx = card.x - win.edge;
-                                        sy = card.y - win.edge;
-                                    } else {
-                                        pos.save();
-                                    }
-                                }
-                                onTranslationChanged: {
-                                    if (!active)
-                                        return;
-                                    pos.px = win.roomX > 0 ? Math.max(0, Math.min(1, (sx + translation.x) / win.roomX)) : 0.5;
-                                    pos.py = win.roomY > 0 ? Math.max(0, Math.min(1, (sy + translation.y) / win.roomY)) : 0;
-                                }
-                            }
-                            TapHandler {
-                                onDoubleTapped: {
-                                    pos.px = 0.5;
-                                    pos.py = 0;
-                                    pos.save();
-                                }
-                            }
+                        KorCard {
+                            id: card
+                            x: frame.pad
+                            y: frame.pad
+                            service: svc
+                            focus: true
+                            Keys.onEscapePressed: root.openOn = ""
                         }
                     }
                 }

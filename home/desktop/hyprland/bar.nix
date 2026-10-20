@@ -75,7 +75,7 @@ lib.mkIf (enabled && config.hypr.bar == "waybar") {
   home.packages = [ barFont.package ];
   fonts.fontconfig.enable = true;
 
-  # tray.target'a asılmasın: Requires=tray.target'lı bir servis GNOME'da barı açardı.
+  # tray.target'a asılmasın: Requires=tray.target'lı bir servis Ryoku oturumunda barı açardı.
   systemd.user.services.waybar.Install.WantedBy = lib.mkForce [ config.wayland.systemd.target ];
 
   # Uyarı seviyesi: ada her boyutlanışta [info] basıyordu (journal'ın en büyük yazarı).

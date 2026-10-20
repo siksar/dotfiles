@@ -1,0 +1,24 @@
+system: "base16"
+name: "Kor"
+author: "zixar — Claude Design 'Kor' tasarım sistemi (17 Eki 2026)"
+variant: "dark"
+# Kaynak: claude.ai Design System "Kor" (tokens.json). Tek vurgu turuncu; durum
+# renkleri yalnız anlam taşıdığında. 0D vurgu (bar/kenarlık), 09 kullanıcının
+# kendi turuncusu #af6224, 0F onun gölge tarafı.
+palette:
+  base00: "#16120f" # zemin
+  base01: "#1d1814"
+  base02: "#2c241e" # yuzey-2
+  base03: "#3a3029" # cizgi
+  base04: "#a8998a" # metin-soluk
+  base05: "#efe4d6" # metin
+  base06: "#cfc2b2"
+  base07: "#f7efe5"
+  base08: "#c8553d" # kizil
+  base09: "#af6224" # turuncu
+  base0A: "#d9a441" # bal
+  base0B: "#8f9e5e" # zeytin
+  base0C: "#76a69c" # adacayi
+  base0D: "#d9823f" # turuncu-parlak
+  base0E: "#b4778d" # gul
+  base0F: "#7a4319" # turuncu-koyu

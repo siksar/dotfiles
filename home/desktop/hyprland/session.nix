@@ -6,6 +6,11 @@ let
   scripts = import ./scripts.nix { inherit pkgs; };
   inherit (config.stylix) fonts;
   isl = import ./island.nix;
+  # Kor Merkezi ayarları (lib/kor): boşta, bildirim, kilit, gece ışığı.
+  kor = (import ../../../lib/kor { inherit pkgs; }).v;
+  inherit (kor) idle notify lock sunset;
+  # "07:00" → "7:00" (hyprsunset profili eskiden öyle yazılıydı; ikisi de geçerli).
+  hm = t: lib.removePrefix "0" t;
 
   # Renkler theme-sync.nix'ten; SIGUSR1 CSS'i yeniden yükler (launcher.py).
   launcherCss = pkgs.writeText "hypr-launcher.css" (
@@ -86,27 +91,41 @@ lib.mkIf enabled {
       background = {
         path = "$rk_wall";
         color = "$rk_bg";
-        blur_passes = 3;
+        blur_passes = lock.blur; # Kor Merkezi → Bildirim ve kilit (3)
         blur_size = 7;
-        brightness = 0.55;
+        inherit (lock) brightness; # 0.55
         vibrancy = 0.17;
+      };
+
+      # Yerleşim: Kor tuvalinin kilit artboard'u (saat, Z rozeti, ad, hap parola alanı,
+      # altta medya + pil). Tuval 1280x800 çizildi; panel 2560x1600'de ölçüler ~1.6x.
+      shape = {
+        monitor = "";
+        size = "104, 104";
+        rounding = -1; # daire
+        color = "$rk_surface";
+        border_size = 3;
+        border_color = "$rk_accent";
+        position = "0, -10";
+        halign = "center";
+        valign = "center";
       };
 
       input-field = {
         monitor = "";
-        size = "340, 54";
-        position = "0, -140";
+        size = "420, 64";
+        position = "0, -200";
         halign = "center";
         valign = "center";
-        outline_thickness = 2;
-        rounding = 16;
+        outline_thickness = 3;
+        rounding = -1; # hap
         dots_size = 0.22;
         dots_spacing = 0.35;
         dots_center = true;
         fade_on_empty = false;
         font_family = fonts.sansSerif.name;
         placeholder_text = "<i>Parola</i>";
-        outer_color = "$rk_outer";
+        outer_color = "$rk_accent";
         inner_color = "$rk_bg";
         font_color = "$rk_fg";
         fail_color = "$rk_fail";
@@ -118,28 +137,70 @@ lib.mkIf enabled {
         {
           monitor = "";
           text = "$TIME";
-          font_size = 96;
-          font_family = fonts.sansSerif.name;
+          font_size = lock.clockSize; # 200
+          font_family = "${fonts.sansSerif.name} Light";
           color = "$rk_fg";
-          position = "0, 160";
+          position = "0, 330";
           halign = "center";
           valign = "center";
         }
         {
           monitor = "";
           text = "cmd[update:3600000] date +'%A, %-d %B'";
-          font_size = 20;
+          font_size = 26;
           font_family = fonts.sansSerif.name;
           color = "$rk_fg_dim";
-          position = "0, 60";
+          position = "0, 180";
           halign = "center";
           valign = "center";
         }
-      ];
+        {
+          monitor = "";
+          text = "Z";
+          font_size = 40;
+          font_family = "${fonts.sansSerif.name} Medium";
+          color = "$rk_accent";
+          position = "0, -10";
+          halign = "center";
+          valign = "center";
+        }
+        {
+          monitor = "";
+          text = "$USER";
+          font_size = 20;
+          font_family = "${fonts.sansSerif.name} Medium";
+          color = "$rk_fg";
+          position = "0, -100";
+          halign = "center";
+          valign = "center";
+        }
+      ] ++ lib.optional lock.media
+        {
+          monitor = "";
+          text = "cmd[update:3000] ${lib.getExe pkgs.playerctl} metadata --format '{{artist}} · {{title}}' 2>/dev/null || true";
+          font_size = 18;
+          font_family = fonts.sansSerif.name;
+          color = "$rk_fg_dim";
+          position = "48, 40";
+          halign = "left";
+          valign = "bottom";
+        }
+      ++ lib.optional lock.battery
+        {
+          monitor = "";
+          text = "cmd[update:30000] echo \"$(cat /sys/class/power_supply/BAT*/capacity)%\"";
+          font_size = 18;
+          font_family = fonts.sansSerif.name;
+          color = "$rk_fg_dim";
+          position = "-48, 40";
+          halign = "right";
+          valign = "bottom";
+        };
     };
   };
 
   # 4 dk kararma → 5 dk kilit → 5.5 dk ekran kapalı → 15 dk uyku (yalnız pilde).
+  # Süreler Kor Merkezi → Güç ve gece (lib/kor idle.*); 0 = o adım yok.
   # package = null: modül yalnız hypridle.conf'u yazar, birim aşağıda başka adla. ~/.config'teki
   # "hypridle.service" /etc'dekini gölgeler; Ryoku oturumu kendi hypridle.service'ine bağlı.
   services.hypridle = {
@@ -152,29 +213,29 @@ lib.mkIf enabled {
         after_sleep_cmd = dpms "on";
         ignore_dbus_inhibit = false;
       };
-      listener = [
+      listener = lib.filter (l: l.timeout > 0) [
         {
-          timeout = 240;
-          on-timeout = "${brightnessctl} -s set 10%";
+          timeout = idle.dim;
+          on-timeout = "${brightnessctl} -s set ${toString idle.dimLevel}%";
           on-resume = "${brightnessctl} -r";
         }
         {
-          timeout = 240;
+          timeout = idle.kbd;
           on-timeout = "${lib.getExe scripts.kbdIdle} off";
           on-resume = "${lib.getExe scripts.kbdIdle} on";
         }
         {
-          timeout = 300;
+          timeout = idle.lock;
           on-timeout = "${loginctl} lock-session";
         }
         {
-          timeout = 330;
+          timeout = idle.dpms;
           on-timeout = dpms "off";
           on-resume = dpms "on";
         }
         {
-          timeout = 900;
-          on-timeout = "${suspendOnBattery}";
+          timeout = idle.suspend;
+          on-timeout = if idle.suspendBatteryOnly then "${suspendOnBattery}" else "${pkgs.systemd}/bin/systemctl suspend";
         }
       ];
     };
@@ -197,34 +258,34 @@ lib.mkIf enabled {
   };
 
   # package = null BİLEREK: HM paketi D-Bus aktivasyon dosyasını profile koyar, mako
-  # GNOME/COSMIC'te bildirim adını kapabilirdi. Yerine yalnız Hyprland hedefli birim.
+  # Ryoku oturumunda bildirim adını kapabilirdi. Yerine yalnız Hyprland hedefli birim.
   services.mako = {
     enable = true;
     package = null;
     settings = {
       # Renkler (aciliyet bölümleri dahil) theme-sync.nix'in include'unda.
       include = "${config.xdg.cacheHome}/hypr-theme/mako";
-      anchor = "top-right";
+      inherit (notify) anchor width; # Kor Merkezi → Bildirim ve kilit
       layer = "overlay";
-      width = 400;
+      # Kor: 360 px kart, 12 köşe, 1 px cam kenarı (tuvaldeki Bildirim artboard'u).
       height = 200;
       outer-margin = 12;
       margin = "8";
-      padding = "14,18";
+      padding = "14,16";
       border-size = 1;
-      border-radius = 16;
-      font = "${fonts.sansSerif.name} 11";
+      border-radius = notify.radius;
+      font = "${fonts.sansSerif.name} ${toString notify.fontSize}";
       # '%%': mako biçiminde çıplak % belirteç sayılır, config hiç yüklenmez (3 Eki 2026).
       format = "<span size='small' alpha='60%%'>%a</span>\\n<b>%s</b>\\n%b";
-      default-timeout = 6000;
-      max-visible = 5;
+      default-timeout = notify.timeout;
+      max-visible = notify.maxVisible;
       max-history = 50;
       sort = "-time";
       markup = true;
       actions = true;
       icons = true;
       icon-location = "left";
-      max-icon-size = 40;
+      max-icon-size = 36;
       group-by = "app-name,summary";
 
       "urgency=critical" = {
@@ -239,10 +300,10 @@ lib.mkIf enabled {
       "category=osd" = {
         anchor = "bottom-center";
         outer-margin = "0,0,96,0";
-        width = 300;
-        height = 64;
-        padding = "16,24";
-        border-radius = 32;
+        width = 280;
+        height = 48;
+        padding = "12,18";
+        border-radius = 24; # hap
         format = "<b>%s</b>";
         font = "${fonts.sansSerif.name} 12";
         text-alignment = "center";
@@ -272,7 +333,7 @@ lib.mkIf enabled {
   };
 
   # Claude sesli asistan: arka planda hazır Chromium; tuş soket2'ye olay yayar (lua/voice.lua).
-  systemd.user.services.claude-voice = {
+  systemd.user.services.claude-voice = lib.mkIf kor.apps.claudeVoice {
     Unit = {
       Description = "Claude sesli asistan (Copilot tuşu) — yalnız Hyprland oturumu";
       PartOf = [ config.wayland.systemd.target ];
@@ -306,18 +367,25 @@ lib.mkIf enabled {
   # Polkit ajanı yoksa Hyprland'de her polkit isteği sessizce reddedilir.
   services.hyprpolkitagent.enable = true;
 
+  # Takvim Kor Merkezi → Pencereler → Gece ışığı; kapalıysa gün boyu nötr (Super+Shift+N yine çalışır).
   services.hyprsunset = {
     enable = true;
-    settings.profile = [
-      {
-        time = "7:00";
-        identity = true;
-      }
-      {
-        time = "21:00";
-        temperature = 4500;
-      }
-    ];
+    settings.profile =
+      if sunset.enabled then [
+        {
+          time = hm sunset.end;
+          identity = true;
+        }
+        {
+          time = hm sunset.start;
+          inherit (sunset) temperature;
+        }
+      ] else [
+        {
+          time = "0:00";
+          identity = true;
+        }
+      ];
   };
 
   # Yalnız waybar adasıyla; Kairos adası kendi başlatıcısını taşır (kairos.nix).

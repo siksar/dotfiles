@@ -49,6 +49,26 @@ Scope {
         running: sys.live
         onTriggered: sys.refresh()
     }
+    // Barda CPU/RAM bölümü açıksa (Kor Merkezi → Bar) panel kapalıyken de seyrek oku.
+    property bool statsWanted: false
+    Timer {
+        interval: 3000
+        repeat: true
+        running: sys.statsWanted && !sys.live
+        triggeredOnStart: true
+        onTriggered: sys.readStats()
+    }
+
+    // Kor Merkezi (home/apps/kor-center): tek örnek, sayfa adıyla açılır.
+    function openCenter(page) { sys.sh(page ? [P.korCenter, page] : [P.korCenter]); }
+    // Kor barı ağ simgesini kapalıyken de gösterir: 30 sn'de bir tek nmcli çatalı.
+    Timer {
+        interval: 30000
+        repeat: true
+        running: !sys.live
+        triggeredOnStart: true
+        onTriggered: netProc.running = true
+    }
     // Gece ışığının takvim sınırı (21:00/07:00) sinyal yollamaz.
     Timer {
         interval: 60000
@@ -110,6 +130,46 @@ Scope {
         }
     }
     function toggleWifi() { sys.sh([P.nmcli, "radio", "wifi", sys.wifiOn ? "off" : "on"]); sys.wifiOn = !sys.wifiOn; sys.after(1500); }
+    // Wi-Fi ağ listesi (Kor barı ağ paneli): yalnız panel açılınca. rescan=true tarama ister.
+    property var networks: []
+    property bool scanning: false
+    function scanWifi(rescan) {
+        wifiList.command = [P.nmcli, "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list",
+            "--rescan", rescan ? "yes" : "no"];
+        sys.scanning = true;
+        wifiList.running = true;
+    }
+    Process {
+        id: wifiList
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var best = {};
+                this.text.trim().split("\n").forEach(function (l) {
+                    if (!l) return;
+                    // nmcli -t alan içindeki ':' karakterini '\:' diye kaçırır.
+                    var f = l.replace(/\\:/g, "\u0001").split(":").map(function (x) { return x.replace(/\u0001/g, ":"); });
+                    var ssid = f[1] || "";
+                    if (!ssid) return;
+                    var n = { ssid: ssid, active: f[0] === "*", signal: parseInt(f[2]) || 0, secure: !!f[3] && f[3] !== "--" };
+                    var o = best[ssid];
+                    if (!o || n.active || (!o.active && n.signal > o.signal)) best[ssid] = n;
+                });
+                sys.networks = Object.keys(best).map(function (k) { return best[k]; })
+                    .sort(function (a, b) { return (b.active - a.active) || (b.signal - a.signal); });
+                sys.scanning = false;
+            }
+        }
+    }
+    // Bilinen/açık ağ doğrudan bağlanır; parola isteyen yeni ağda GNOME Wi-Fi paneli açılır.
+    function connectWifi(ssid) {
+        wifiConnect.command = [P.nmcli, "dev", "wifi", "connect", ssid];
+        wifiConnect.running = true;
+    }
+    Process {
+        id: wifiConnect
+        onExited: function (code) { if (code !== 0) sys.wifiSettings(); sys.after(800); sys.scanWifi(false); }
+    }
+
     // GNOME Ayarlar Wi-Fi paneli: GNOME dışında XDG_CURRENT_DESKTOP=GNOME şart.
     function wifiSettings() { sys.sh(["env", "XDG_CURRENT_DESKTOP=GNOME", P.uwsmApp, "--", P.gnomeControlCenter, "wifi"]); }
 
@@ -129,6 +189,8 @@ Scope {
 
     // ── güç profili ─────────────────────────────────────────────────────────
     readonly property int profile: PowerProfiles.profile
+    readonly property bool hasPerformance: PowerProfiles.hasPerformanceProfile
+    function setProfile(p) { PowerProfiles.profile = p; }
     function cycleProfile() {
         var order = [PowerProfile.PowerSaver, PowerProfile.Balanced];
         if (PowerProfiles.hasPerformanceProfile)
@@ -139,7 +201,22 @@ Scope {
 
     // ── ses ─────────────────────────────────────────────────────────────────
     readonly property var sink: Pipewire.defaultAudioSink
-    PwObjectTracker { objects: sys.sink ? [sys.sink] : [] }
+    readonly property var source: Pipewire.defaultAudioSource
+    // Çıkış aygıtları (akış değil, ses taşıyan sink'ler): ses panelinin seçim listesi.
+    readonly property var sinks: Pipewire.nodes ? Pipewire.nodes.values.filter(function (n) {
+        return n && n.isSink && !n.isStream && n.audio;
+    }) : []
+    PwObjectTracker { objects: [sys.sink, sys.source].filter(function (n) { return n; }) }
+    function setSink(n) { Pipewire.preferredDefaultAudioSink = n; }
+    readonly property real micVolume: sys.source && sys.source.audio ? sys.source.audio.volume : 0
+    readonly property bool micMuted: sys.source && sys.source.audio ? sys.source.audio.muted : false
+    function setMic(v) {
+        if (sys.source && sys.source.audio) {
+            sys.source.audio.muted = false;
+            sys.source.audio.volume = Math.max(0, Math.min(1, v));
+        }
+    }
+    function toggleMicMute() { if (sys.source && sys.source.audio) sys.source.audio.muted = !sys.source.audio.muted; }
     readonly property real volume: sys.sink && sys.sink.audio ? sys.sink.audio.volume : 0
     readonly property bool muted: sys.sink && sys.sink.audio ? sys.sink.audio.muted : false
     function setVolume(v) {
@@ -237,6 +314,9 @@ Scope {
     readonly property bool charging: sys.hasBattery
         && (sys.bat.state === UPowerDeviceState.Charging || sys.bat.state === UPowerDeviceState.FullyCharged
             || sys.bat.state === UPowerDeviceState.PendingCharge)
+
+    // Kalan süre (sn): şarjda dolmaya, pilde bitmeye.
+    readonly property real batSeconds: !sys.hasBattery ? 0 : (sys.charging ? sys.bat.timeToFull : sys.bat.timeToEmpty)
 
     function btop() { sys.sh([P.uwsmApp, "--", "kitty", "btop"]); }
 }

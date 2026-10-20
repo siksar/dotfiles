@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 1280 800">
+  <!-- Kor duvar kağıdı: köz ışığı sağ alttan, üstünde topografik çizgiler (Claude Design tuvali). -->
+  <defs>
+    <radialGradient id="kor" cx="0.82" cy="1.05" r="0.95" gradientTransform="translate(0.82 1.05) scale(1.2 0.9) translate(-0.82 -1.05)">
+      <stop offset="0" stop-color="#5a2f12"/>
+      <stop offset="0.34" stop-color="#2a1a10"/>
+      <stop offset="0.68" stop-color="#16120f"/>
+      <stop offset="1" stop-color="#16120f"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="800" fill="url(#kor)"/>
+  <g fill="none" stroke="#d9823f" stroke-width="1">
+    <path d="M-40 520 C 140 440, 390 580, 640 490 S 1090 350, 1330 390" stroke-opacity="0.04"/>
+    <path d="M-40 560 C 160 480, 400 620, 660 530 S 1100 390, 1330 440" stroke-opacity="0.07"/>
+    <path d="M-40 600 C 180 520, 410 660, 680 570 S 1110 430, 1330 490" stroke-opacity="0.11"/>
+    <path d="M-40 640 C 200 560, 420 700, 700 610 S 1120 470, 1330 540" stroke-opacity="0.16"/>
+    <path d="M-40 680 C 220 600, 430 740, 720 650 S 1130 510, 1330 590" stroke-opacity="0.13"/>
+    <path d="M-40 720 C 240 640, 450 780, 740 690 S 1140 550, 1330 640" stroke-opacity="0.10"/>
+    <path d="M-40 760 C 260 680, 470 820, 760 730 S 1150 590, 1330 690" stroke-opacity="0.08"/>
+    <path d="M-40 800 C 280 720, 490 860, 780 770 S 1160 630, 1330 740" stroke-opacity="0.05"/>
+  </g>
+</svg>

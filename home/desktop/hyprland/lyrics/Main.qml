@@ -65,7 +65,8 @@ Item {
     readonly property string artist: player ? Theme.joinArtists(player.trackArtists, player.trackArtist) : ""
     readonly property string album: player ? (player.trackAlbum || "") : ""
     readonly property string artUrl: player ? (player.trackArtUrl || "") : ""
-    readonly property real length: player && player.length > 0 ? player.length : 0
+    // Uzunluk bildirmeyen oynatıcı (Zen/Firefox sekmeleri) geçersiz değer döndürür: yalnız lengthSupported iken.
+    readonly property real length: player && player.lengthSupported && player.length > 0 ? player.length : 0
     readonly property bool present: title.length > 0
 
     function toggle() { if (player && player.canTogglePlaying) player.togglePlaying(); }
@@ -100,6 +101,15 @@ Item {
         return Math.floor(t / 60) + ":" + (r < 10 ? "0" : "") + r;
     }
 
+    // Saati okuyan biri yoksa (hypr-lyrics paneli kapalı) zamanlayıcılar durur; açılışta
+    // oyuncudan yeniden çapalanır. Ryoku eklentisinde bar satırı okur → varsayılan true.
+    property bool needClock: true
+    readonly property bool clockLive: svc.playing && svc.needClock
+    onNeedClockChanged: if (svc.needClock && svc.player) {
+        svc.player.positionChanged();
+        svc.reanchor(svc.player.position);
+    }
+
     onPlayingChanged: svc.reanchor(svc.estimate())
     onPlayerChanged: {
         svc.metaChanged();
@@ -111,7 +121,7 @@ Item {
     Timer {
         interval: 250
         repeat: true
-        running: svc.playing
+        running: svc.clockLive
         onTriggered: {
             svc.player.positionChanged();
             const reported = svc.player.position;
@@ -126,7 +136,7 @@ Item {
     Timer {
         interval: 50
         repeat: true
-        running: svc.playing
+        running: svc.clockLive
         onTriggered: svc.elapsed = svc.estimate()
     }
 

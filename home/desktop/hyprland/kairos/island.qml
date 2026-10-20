@@ -21,6 +21,8 @@ ShellRoot {
     id: root
 
     H.Sys { id: system }
+    // Kor Merkezi ayarları: inşa edilen + canlı katman (KorSettings.qml).
+    H.KorSettings { id: kset }
 
     // Başlatıcı odaktaki çıkışta açılır.
     function launcher(mode) {
@@ -55,6 +57,13 @@ ShellRoot {
         target: "island"
         function launcher(mode: string): void { root.launcher(mode || "apps"); }
         function refresh(): void { system.refresh(); }
+        // Bar paneli: calendar | net | audio | battery (aynı ad yeniden → kapat).
+        function panel(name: string): void {
+            const mon = Hyprland.focusedMonitor;
+            const all = screens.instances;
+            for (let i = 0; i < all.length; i++)
+                if (!mon || all[i].modelData.name === mon.name || all.length === 1) all[i].bar.kor.toggle(name);
+        }
     }
 
     Variants {
@@ -65,18 +74,22 @@ ShellRoot {
             id: perScreen
             required property ShellScreen modelData
             readonly property alias launcher: launcherWin
+            readonly property alias bar: bar
 
             H.Bar {
                 id: bar
                 screen: perScreen.modelData
                 sys: system
+                cfg: kset
                 launcherOpen: launcherWin.openRequested
                 onPowerRequested: root.launcher("power")
+                onLauncherRequested: root.launcher("apps")
             }
 
             H.Launcher {
                 id: launcherWin
                 screen: perScreen.modelData
+                cfg: kset
                 restWidth: bar.restWidth
                 topGap: bar.topGap
                 restHeight: bar.restHeight

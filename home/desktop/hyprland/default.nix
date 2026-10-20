@@ -8,6 +8,9 @@ let
 
   scripts = import ./scripts.nix { inherit pkgs; };
 
+  # Kor Merkezi ayarları (lib/kor): Lua'ya korsettings modülü olarak gider.
+  kor = import ../../../lib/kor { inherit pkgs; };
+
   hyprglass = pkgs.callPackage ./hyprglass.nix {
     inherit (pkgs.hyprlandPlugins) mkHyprlandPlugin;
     hyprland = osConfig.programs.hyprland.package or pkgs.hyprland;
@@ -27,12 +30,17 @@ let
     ryogami     = osConfig.systemd.user.services.ryogami.serviceConfig.ExecStart or "ryogami";
     # Bar seçimi (kairos.nix hypr.bar): başlatıcı kısayolu ve üst boşluk ona göre.
     bar         = config.hypr.bar;
+    # Kor Merkezi (home/apps/kor-center.nix): tek örnek, açıksa öne gelir.
+    korCenter   = "${config.home.profileDirectory}/bin/kor-center";
+    # Tema (kor.nix hypr.theme): kor.after() kenarlık renklerini yalnız "kor"da yazar.
+    theme       = config.hypr.theme;
   };
 in
 {
   imports = [
     ./bar.nix
     ./kairos.nix
+    ./kor.nix
     ./session.nix
     ./theme-sync.nix
     ./ryoku-bridge.nix
@@ -50,6 +58,11 @@ in
 
       plugins = [ hyprglass ];
 
+      # Stylix'in settings.config'inden SONRA: kenarlık renkleri, kullanıcı kısayolları/kuralları.
+      extraConfig = ''
+        require("kor").after()
+      '';
+
       # HM'in hyprland-session.target'ı KAPALI: UWSM ile birlikteyken stop'u compositor'ı indirir.
       systemd.enable = false;
 
@@ -60,6 +73,16 @@ in
         main = builtins.readFile ./lua/main.lua;
         rules = builtins.readFile ./lua/rules.lua;
         voice = builtins.readFile ./lua/voice.lua;
+
+        # Kor Merkezi köprüsü: değerler (K) + after(); diğer dosyalar require("kor") eder.
+        kor = {
+          autoLoad = false;
+          content = builtins.readFile ./lua/kor.lua;
+        };
+        korsettings = {
+          autoLoad = false;
+          content = kor.lua;
+        };
 
         nixpaths = {
           autoLoad = false;
@@ -93,7 +116,7 @@ in
     };
 
     # Karantina: tüm HM Wayland servisleri yalnız UWSM'in Hyprland hedefine bağlanır
-    # (graphical-session.target GNOME/COSMIC'te de etkin).
+    # (graphical-session.target Ryoku oturumunda da etkin).
     wayland.systemd.target = sessionTarget;
 
     # UWSM ortamı yalnız Hyprland'de okunur; oturuma özel env buraya, sessionVariables'a değil.

@@ -1,6 +1,7 @@
-// Başlatıcı (Super+Space, Super+Esc güç kipi): Ryoku Kairos başlatıcısının
-// hareketi — hap dinlenen saat adasının tam boyutundan büyür, kısayol adanın
-// açılması gibi okunur; başta saat, sonra arama satırı ve liste. İçerik eski
+// Başlatıcı (Super+Space, Super+Esc güç kipi). Görünüm: Kor tuvalinin "Başlatıcı"
+// artboard'u (17 Eki 2026) — ekranın üst-ortasında 560 px cam kart, arama satırı,
+// kare simgeli satırlar, turuncu seçim, altta tuş ipuçları; açılışta hafif büyüyüp
+// belirir. Kairos'un adadan büyüyen hapının yerine. İçerik eski
 // hypr-launcher'ın: sıklık sıralaması (aynı durum dosyası), açık pencereler,
 // komutlar, `=` hesap, `>` terminal komutu, Tab ile uygulama eylemleri, web araması.
 //
@@ -27,6 +28,12 @@ import "Paths.js" as P
 PanelWindow {
     id: root
 
+    // Kor Merkezi ayarları (KorSettings.qml); yoksa varsayılanlar (17 Eki tasarımı).
+    property var cfg: null
+    function c(path, def) { return root.cfg ? root.cfg.get(path, def) : def; }
+    readonly property real motion: root.c("shell.motion", 1)
+    function dur(ms) { return R.Motion.reduce ? 0 : Math.round(ms * root.motion); }
+
     // Bar'dan: saat hapının dinlenme ölçüleri (hap tam oradan büyür).
     property real restWidth: 80
     property real topGap: M.topGap
@@ -36,7 +43,7 @@ PanelWindow {
     property bool openRequested: false
     property string mode: "apps"
     readonly property bool shown: root.openRequested || closeSettler.running
-    Timer { id: closeSettler; interval: Math.max(1, R.Motion.morph) }
+    Timer { id: closeSettler; interval: Math.max(1, root.dur(R.Motion.morph)) }
 
     function show(m) {
         closeSettler.stop();
@@ -77,7 +84,7 @@ PanelWindow {
     property real p: root.armed ? 1 : 0
     Behavior on p {
         enabled: !R.Motion.reduce
-        NumberAnimation { duration: R.Motion.morph; easing.type: R.Motion.easeStandard }
+        NumberAnimation { duration: root.dur(R.Motion.morph); easing.type: R.Motion.easeStandard }
     }
 
     mask: Region {
@@ -94,27 +101,30 @@ PanelWindow {
         onPressed: root.hide()
     }
 
-    // ── geometri ────────────────────────────────────────────────────────────
-    readonly property int panelW: 520
-    readonly property int panelRadius: 40
-    readonly property int padX: 26
-    readonly property int rowH: 46
-    readonly property int visibleRows: root.mode === "power" ? 5 : 7
-    readonly property int clockCentreY: 39
-    readonly property int searchY: 76
-    readonly property int searchH: 40
-    readonly property int captionY: 124
-    readonly property int listY: 144
-    readonly property int listH: root.visibleRows * root.rowH + 8
-    property int panelH: root.listY + root.listH + 22
+    // ── geometri (tuval: 560 px kart, 48 px arama, 52 px satır; Kor Merkezi → Başlatıcı) ──
+    readonly property int panelW: root.c("launcher.width", 560)
+    readonly property int pad: 12
+    readonly property int searchH: 48
+    readonly property int rowH: root.c("launcher.rowHeight", 52)
+    readonly property int visibleRows: root.mode === "power" ? Math.min(6, Math.max(1, root.powerItems().length)) : root.c("launcher.rows", 7)
+    readonly property int listH: root.visibleRows * (root.rowH + 2)
+    readonly property bool hints: root.c("launcher.hints", true)
+    readonly property int footerH: root.hints ? 28 : 0
+    property int panelH: root.pad + root.searchH + 8 + root.listH + (root.hints ? 8 + 1 + root.footerH : 0) + root.pad - 4
     Behavior on panelH {
         enabled: !R.Motion.reduce && root.p > 0.99
-        NumberAnimation { duration: R.Motion.morph; easing.type: R.Motion.easeStandard }
+        NumberAnimation { duration: root.dur(R.Motion.morph); easing.type: R.Motion.easeStandard }
     }
 
-    readonly property color fill: R.Theme.shadow
-    readonly property color ink: R.Theme.ink(fill, 7)
-    readonly property color accent: R.Theme.primary
+    readonly property color fill: R.Theme.surfaceContainer      // yuzey
+    readonly property color ink: R.Theme.onSurface              // metin
+    readonly property color dim: R.Theme.onSurfaceVariant       // metin-soluk
+    readonly property color faint: R.Theme.outline              // metin-silik
+    readonly property color raised: R.Theme.surfaceContainerHigh // yuzey-2
+    readonly property color base: R.Theme.surface               // zemin
+    readonly property color line: R.Theme.outlineVariant        // cizgi
+    readonly property color accent: R.Theme.primary             // turuncu-parlak
+    readonly property string face: "Lexend"
     function tone(t) {
         return t === "red" ? R.Theme.error : (t === "warm" ? R.Theme.tertiary : root.accent);
     }
@@ -124,7 +134,8 @@ PanelWindow {
     }
 
     // ── sıklık: eski başlatıcının dosyası, 14 gün yarı ömür ─────────────────
-    readonly property real halfLife: 14 * 86400
+    readonly property real halfLife: root.c("launcher.halfLife", 14) * 86400
+    readonly property bool frecency: root.c("launcher.frecency", true)
     property var freq: ({})
     FileView {
         id: freqFile
@@ -134,6 +145,7 @@ PanelWindow {
         onLoaded: { try { root.freq = JSON.parse(freqFile.text()); } catch (e) { root.freq = {}; } }
     }
     function rank(key) {
+        if (!root.frecency) return 0;
         var e = root.freq[key];
         return e ? e.r * Math.pow(0.5, (Date.now() / 1000 - e.t) / root.halfLife) : 0;
     }
@@ -161,11 +173,13 @@ PanelWindow {
         if (entry.runInTerminal && !action) {
             // uwsm'in -T yolu xdg-terminal-exec istiyor (kurulu değil): komut doğrudan kitty'ye.
             var cmd = (entry.command || []).filter(function (t) { return t.indexOf("%") !== 0; });
-            root.spawn([P.uwsmApp, "--", "kitty"].concat(cmd));
+            root.spawn([P.uwsmApp, "--", root.terminal].concat(cmd));
         } else {
             root.spawn([P.uwsmApp, "--", id + (action ? ":" + action : "")]);
         }
     }
+    readonly property string terminal: root.c("launcher.terminal", "kitty") || "kitty"
+    readonly property string browser: root.c("launcher.browser", "zen-beta") || "zen-beta"
     function copy(text) { root.spawn(["sh", "-c", "printf '%s' \"$1\" | " + P.wlCopy, "_", String(text)]); }
     function hypr(cmd) { Hyprland.dispatch(cmd); }
 
@@ -222,21 +236,22 @@ PanelWindow {
 
     function powerItems() {
         var sc = P.systemctl;
+        var shown = root.c("launcher.power", ["lock", "suspend", "logout", "reboot", "poweroff"]);
         return [
-            { title: "Kilitle", sub: "hyprlock · SUPER+L", glyph: "lock", key: ["lock", "kilit"], hint: "Kilitle", delay: true,
+            { id: "lock", title: "Kilitle", sub: "hyprlock · SUPER+L", glyph: "lock", key: ["lock", "kilit"], hint: "Kilitle", delay: true,
               run: function () { root.spawn([P.loginctl, "lock-session"]); } },
-            { title: "Uyku", sub: "Bellekte askıya al", glyph: "bedtime", key: ["suspend", "sleep", "askiya"], hint: "Uyut", delay: true,
+            { id: "suspend", title: "Uyku", sub: "Bellekte askıya al", glyph: "bedtime", key: ["suspend", "sleep", "askiya"], hint: "Uyut", delay: true,
               run: function () { root.spawn([sc, "suspend"]); } },
-            { title: "Oturumu kapat", sub: "Hyprland oturumu sonlanır", glyph: "logout", tone: "warm", key: ["logout", "cikis"], hint: "Çık", delay: true,
+            { id: "logout", title: "Oturumu kapat", sub: "Hyprland oturumu sonlanır", glyph: "logout", tone: "warm", key: ["logout", "cikis"], hint: "Çık", delay: true,
               run: function () { root.spawn([P.uwsm, "stop"]); } },
-            { title: "Yeniden başlat", sub: "Sistem yeniden açılır", glyph: "restart_alt", tone: "warm", key: ["reboot", "restart"], hint: "Başlat", delay: true,
+            { id: "reboot", title: "Yeniden başlat", sub: "Sistem yeniden açılır", glyph: "restart_alt", tone: "warm", key: ["reboot", "restart"], hint: "Başlat", delay: true,
               run: function () { root.spawn([sc, "reboot"]); } },
-            { title: "Kapat", sub: "Bilgisayarı kapat", glyph: "power_settings_new", tone: "red", key: ["shutdown", "poweroff", "kapat"], hint: "Kapat", delay: true,
+            { id: "poweroff", title: "Kapat", sub: "Bilgisayarı kapat", glyph: "power_settings_new", tone: "red", key: ["shutdown", "poweroff", "kapat"], hint: "Kapat", delay: true,
               run: function () { root.spawn([sc, "poweroff"]); } },
-            { title: "UEFI ayarlarına yeniden başlat", sub: "Açılışta firmware kurulumuna gir", glyph: "settings_applications", tone: "warm",
+            { id: "firmware", title: "UEFI ayarlarına yeniden başlat", sub: "Açılışta firmware kurulumuna gir", glyph: "settings_applications", tone: "warm",
               key: ["uefi", "bios", "firmware"], hint: "Başlat", delay: true,
               run: function () { root.spawn([sc, "reboot", "--firmware-setup"]); } }
-        ];
+        ].filter(function (it) { return shown.indexOf(it.id) >= 0; });
     }
     function commands() {
         return [
@@ -259,7 +274,13 @@ PanelWindow {
             { title: "Ekran görüntüsü · işaretle", sub: "Bölge seç, satty ile düzenle", glyph: "edit", key: ["screenshot", "satty", "duzenle"], hint: "Çek", delay: true,
               run: function () { root.spawn([P.screenshot, "edit"]); } },
             { title: "Renk seçici", sub: "Ekrandan renk al → pano (hex)", glyph: "colorize", key: ["color", "renk", "hex", "picker"], hint: "Seç", delay: true,
-              run: function () { root.spawn(P.colorPicker); } }
+              run: function () { root.spawn(P.colorPicker); } },
+            { title: "Kor Merkezi", sub: "Bar, başlatıcı, Hyprland ve Nix ayarları · inşa et / test et", icon: "kor-center",
+              key: ["kor", "ayar", "settings", "merkez", "nix"], hint: "Aç", delay: true,
+              run: function () { root.spawn([P.korCenter]); } },
+            { title: "Kor Merkezi · İnşa ve test", sub: "Sistemi inşa et, test et, uygula", glyph: "construction",
+              key: ["insa", "build", "rebuild", "test", "switch"], hint: "Aç", delay: true,
+              run: function () { root.spawn([P.korCenter, "build"]); } }
         ].concat(root.powerItems());
     }
     function keyedScore(it, q) {
@@ -294,16 +315,16 @@ PanelWindow {
         var raw = root.query, q = L.fold(raw.trim());
         if (root.mode === "power") {
             var pw = root.powerItems();
-            if (!q) return { items: pw.slice(0, 5), caption: "Güç" };
+            if (!q) return { items: pw.slice(0, root.visibleRows), caption: "Güç" };
             var keyed = pw.map(function (it) { it.score = root.keyedScore(it, q); return it; })
                 .filter(function (it) { return it.score > 0; })
                 .sort(function (a, b) { return b.score - a.score; });
             return { items: keyed, caption: "Güç" };
         }
-        if (raw.indexOf(">") === 0) {
+        if (root.c("launcher.shell", true) && raw.indexOf(">") === 0) {
             var cmd = raw.slice(1).trim();
-            return { items: [{ title: cmd || "Komut yaz…", sub: "Terminalde çalıştır · kitty", glyph: "terminal", hint: "Çalıştır",
-                               run: cmd ? function () { root.spawn([P.uwsmApp, "--", "kitty", "sh", "-c", cmd]); } : null }],
+            return { items: [{ title: cmd || "Komut yaz…", sub: "Terminalde çalıştır · " + root.terminal, glyph: "terminal", hint: "Çalıştır",
+                               run: cmd ? function () { root.spawn([P.uwsmApp, "--", root.terminal, "sh", "-c", cmd]); } : null }],
                      caption: "Komut" };
         }
         if (!q) {
@@ -314,7 +335,7 @@ PanelWindow {
         }
 
         var out = [];
-        var calc = L.calculate(raw);
+        var calc = root.c("launcher.calculator", true) ? L.calculate(raw) : null;
         if (calc)
             out.push({ title: calc.shown, sub: raw.trim().replace(/^=+/, "").trim() + " · Enter: panoya kopyala",
                        glyph: "calculate", score: 1000, hint: "Kopyala", run: function () { root.copy(calc.value); } });
@@ -324,7 +345,7 @@ PanelWindow {
             if (s) { var it = root.appItem(a); it.score = s + root.bonus(a.key); out.push(it); }
         });
 
-        root.windowsList().forEach(function (w) {
+        (root.c("launcher.windows", true) ? root.windowsList() : []).forEach(function (w) {
             var s = Math.max(L.match(q, L.fold(w.title)), L.match(q, L.fold(w.cls)) * 0.9);
             if (!s) return;
             var e = DesktopEntries.heuristicLookup(w.cls);
@@ -333,15 +354,16 @@ PanelWindow {
                        run: function () { root.hypr('hl.dsp.focus({ window = "address:' + w.addr + '" })'); } });
         });
 
-        root.commands().forEach(function (c) {
+        (root.c("launcher.commands", true) ? root.commands() : root.powerItems()).forEach(function (c) {
             var s = root.keyedScore(c, q);
             if (s) { c.score = s * 0.9; out.push(c); }
         });
 
         out.sort(function (a, b) { return b.score - a.score; });
         var n = out.length - (calc ? 1 : 0);
-        out.push({ title: "Web'de ara: “" + raw.trim() + "”", sub: "Varsayılan arama motoru · Zen", glyph: "travel_explore", hint: "Ara",
-                   run: function () { root.spawn([P.uwsmApp, "--", "zen-beta", "--search", raw.trim()]); } });
+        if (root.c("launcher.web", true))
+            out.push({ title: "Web'de ara: “" + raw.trim() + "”", sub: "Varsayılan arama motoru · " + root.browser, glyph: "travel_explore", hint: "Ara",
+                       run: function () { root.spawn([P.uwsmApp, "--", root.browser, "--search", raw.trim()]); } });
         return { items: out, caption: n ? n + " sonuç" : (calc ? "Hesap" : "Eşleşen sonuç yok") };
     }
     readonly property var rows: root.results.items
@@ -352,7 +374,7 @@ PanelWindow {
     }
     // Komut kapanış hareketi bitince çalışır (ekran görüntüsü başlatıcıyı çekmesin).
     property var pending: null
-    Timer { id: pendingRun; interval: R.Motion.morph + 60; onTriggered: { if (root.pending) root.pending(); root.pending = null; } }
+    Timer { id: pendingRun; interval: root.dur(R.Motion.morph) + 60; onTriggered: { if (root.pending) root.pending(); root.pending = null; } }
     function activate() {
         var it = root.rows[Math.min(root.sel, root.rows.length - 1)];
         if (!it || !it.run)
@@ -378,73 +400,70 @@ PanelWindow {
     }
 
     // ── görünüm ─────────────────────────────────────────────────────────────
+    // Hafif karartma: kart öne çıksın.
+    Rectangle {
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, root.c("launcher.dim", 0.22) * root.p)
+    }
+
     RectangularShadow {
         anchors.fill: pill
         radius: pill.radius
-        blur: 40
+        blur: 32
         spread: 0
-        offset: Qt.vector2d(0, 8)
-        color: Qt.rgba(0, 0, 0, 0.55)
-        opacity: Math.min(1, root.p * 4)
+        offset: Qt.vector2d(0, 12)
+        color: Qt.rgba(0, 0, 0, 0.45)
+        opacity: root.p
+        scale: pill.scale
     }
 
     Rectangle {
         id: pill
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.topGap
-        width: Math.round(root.restWidth + (root.panelW - root.restWidth) * root.p)
-        height: Math.round(root.restHeight + (root.panelH - root.restHeight) * root.p)
-        radius: root.restHeight / 2 + (root.panelRadius - root.restHeight / 2) * root.p
-        // Ada hapı gibi: kenar çizgisi yok, hafif saydam zemin + bulanıklık + gölge.
-        color: Qt.rgba(root.fill.r, root.fill.g, root.fill.b, 0.82)
-        // Saatin altındaki her şey açık panele göre yerleşik; kırpma onları ada
-        // büyüdükçe açığa çıkarır.
+        // Kor Merkezi → Başlatıcı → Konum: üst (ekranın %20'si) ya da tam orta.
+        y: Math.round((root.c("launcher.position", "top") === "center" ? (root.height - root.panelH) / 2 : root.height * 0.2) - 12 * (1 - root.p))
+        width: root.panelW
+        height: root.panelH
+        radius: 16
+        color: Qt.rgba(root.fill.r, root.fill.g, root.fill.b, root.c("launcher.opacity", 0.82)) // yuzey-cam
+        border.width: 1
+        border.color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) // cizgi-cam
+        opacity: root.p
+        scale: 0.96 + 0.04 * root.p
         clip: true
 
-        // Hap içine tık dışarı tıkı sayılmasın.
+        // Kart içine tık dışarı tıkı sayılmasın.
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
-        K.Clock { id: clock }
-
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(root.restHeight / 2 + (root.clockCentreY - root.restHeight / 2) * root.p - height / 2)
-            text: clock.time
-            color: root.ink
-            font.family: R.Theme.mono
-            font.pixelSize: Math.round(M.restFontSize + (M.launcherFontSize - M.restFontSize) * root.p)
-            font.weight: Font.Medium
-            font.letterSpacing: 1
-        }
-
+        // arama satırı
         Rectangle {
             id: searchRow
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: root.searchY
-            width: root.panelW - 2 * root.padX
+            x: root.pad
+            y: root.pad
+            width: root.panelW - 2 * root.pad
             height: root.searchH
-            radius: height / 2
-            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
-            opacity: root.revealed(0.35, 0.8, root.p)
+            radius: 10
+            color: root.raised
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 8
-                spacing: 10
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 12
 
                 Pill.MaterialIcon {
                     text: root.mode === "power" ? "power_settings_new" : (root.query.indexOf(">") === 0 ? "terminal" : "search")
-                    color: root.ink
-                    opacity: 0.75
+                    color: root.dim
                     font.pixelSize: 19
                 }
                 TextInput {
                     id: field
                     Layout.fillWidth: true
                     color: root.ink
-                    font.family: R.Theme.fontPrimary
-                    font.pixelSize: 15
+                    selectionColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35)
+                    cursorDelegate: Rectangle { width: 2; color: root.accent }
+                    font.family: root.face
+                    font.pixelSize: 16
                     selectByMouse: true
                     clip: true
                     onTextChanged: if (text !== root.query) root.query = text
@@ -453,8 +472,7 @@ PanelWindow {
                         visible: field.text.length === 0
                         text: root.stack.length ? "Eylem ara…"
                             : (root.mode === "power" ? "Güç…" : "Uygulama, pencere ya da komut ara…")
-                        color: root.ink
-                        opacity: 0.45
+                        color: root.faint
                         font: field.font
                     }
                     Keys.onPressed: e => {
@@ -471,174 +489,168 @@ PanelWindow {
                         e.accepted = true;
                     }
                 }
-                // Seçili satırın eylemi, Kairos'un "Run"ı gibi vurgu renginde.
-                Rectangle {
-                    Layout.preferredHeight: 28
-                    Layout.preferredWidth: chip.implicitWidth + 22
-                    radius: 14
-                    color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.2)
-                    visible: chip.text.length > 0
-                    Text {
-                        id: chip
-                        anchors.centerIn: parent
-                        text: root.stack.length ? "Eylem" : (root.mode === "power" ? "Güç" : "Başlat")
-                        color: root.accent
-                        font.family: R.Theme.fontPrimary
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                    }
+                // sağda bağlam: "Sık kullanılanlar", "12 sonuç", "Güç"…
+                Text {
+                    text: root.results.caption
+                    color: root.faint
+                    font.family: root.face
+                    font.pixelSize: 11
                 }
             }
         }
 
-        Text {
-            x: root.padX + 6
-            y: root.captionY
-            text: root.results.caption
-            color: root.ink
-            opacity: 0.45 * root.revealed(0.5, 1, root.p)
-            font.family: R.Theme.fontPrimary
-            font.pixelSize: 11
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.4
-        }
-        Text {
-            anchors.right: parent.right
-            anchors.rightMargin: root.padX + 6
-            y: root.captionY
-            text: root.mode === "power" ? "↵ seç   Esc vazgeç" : "↵ aç   Tab eylemler   = hesap   > komut"
-            color: root.ink
-            opacity: 0.32 * root.revealed(0.5, 1, root.p)
-            font.family: R.Theme.fontPrimary
-            font.pixelSize: 10
-        }
-
-        Item {
-            id: listWrap
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: root.listY
-            width: root.panelW - 2 * root.padX
+        // liste
+        ListView {
+            id: list
+            x: root.pad
+            y: root.pad + root.searchH + 8
+            width: root.panelW - 2 * root.pad
             height: root.listH
-            opacity: root.revealed(0.5, 1, root.p)
+            spacing: 2
+            clip: true
+            model: ScriptModel { values: root.rows }
+            // Seçim root.sel; ListView'in kendi currentIndex'i model değişince
+            // yeniden yazılır ve Enter başka satırı açardı (Kairos'taki ders).
+            currentIndex: -1
+            highlightFollowsCurrentItem: false
+            boundsBehavior: Flickable.StopAtBounds
+            cacheBuffer: root.rowH * 8
 
-            Rectangle {
-                anchors.fill: parent
-                radius: 18
-                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.04)
+            Connections {
+                target: root
+                function onSelChanged() { list.positionViewAtIndex(root.sel, ListView.Contain); }
+            }
+            // seçim: turuncu %14 dolgu, yumuşak kayar
+            highlight: Rectangle {
+                y: root.sel * (root.rowH + 2)
+                width: list.width
+                height: root.rowH
+                radius: 10
+                color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.14)
+                Behavior on y {
+                    enabled: !root.settling && !R.Motion.reduce
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                }
             }
 
-            ListView {
-                id: list
-                anchors.fill: parent
-                anchors.margins: 4
-                clip: true
-                model: ScriptModel { values: root.rows }
-                // Seçim root.sel; ListView'in kendi currentIndex'i model değişince
-                // yeniden yazılır ve Enter başka satırı açardı (Kairos'taki ders).
-                currentIndex: -1
-                highlightFollowsCurrentItem: false
-                boundsBehavior: Flickable.StopAtBounds
-                cacheBuffer: root.rowH * 8
+            delegate: Item {
+                id: rowItem
+                required property int index
+                required property var modelData
+                width: ListView.view.width
+                height: root.rowH
+                readonly property bool on: rowItem.index === root.sel
+                readonly property color badge: root.tone(rowItem.modelData.tone)
 
-                Connections {
-                    target: root
-                    function onSelChanged() { list.positionViewAtIndex(root.sel, ListView.Contain); }
-                }
-                highlight: Rectangle {
-                    y: root.sel * root.rowH
-                    width: list.width
-                    height: root.rowH
-                    radius: 14
-                    color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10)
-                    Behavior on y {
-                        enabled: !root.settling
-                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 12
+
+                    // 32 px kare simge kutusu (seçiliyken zemin + cizgi kenarı)
+                    Rectangle {
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        radius: 8
+                        color: rowItem.on ? root.base : root.raised
+                        border.width: rowItem.on ? 1 : 0
+                        border.color: root.line
+                        IconImage {
+                            anchors.centerIn: parent
+                            visible: !rowItem.modelData.glyph
+                            implicitSize: 22
+                            source: rowItem.modelData.glyph ? ""
+                                : Quickshell.iconPath(rowItem.modelData.icon || "application-x-executable", "application-x-executable")
+                        }
+                        Pill.MaterialIcon {
+                            anchors.centerIn: parent
+                            visible: !!rowItem.modelData.glyph
+                            text: rowItem.modelData.glyph || ""
+                            color: rowItem.badge
+                            font.pixelSize: 17
+                        }
                     }
-                }
-
-                delegate: Item {
-                    id: rowItem
-                    required property int index
-                    required property var modelData
-                    width: ListView.view.width
-                    height: root.rowH
-                    readonly property bool on: rowItem.index === root.sel
-                    readonly property color badge: root.tone(rowItem.modelData.tone)
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10 + (rowItem.on ? 6 : 0)
-                        anchors.rightMargin: 14
-                        spacing: 12
-                        Behavior on anchors.leftMargin {
-                            enabled: !root.settling
-                            NumberAnimation { duration: 180; easing.type: Easing.InOutQuad }
-                        }
-
-                        Item {
-                            Layout.preferredWidth: 30
-                            Layout.preferredHeight: 30
-                            IconImage {
-                                anchors.centerIn: parent
-                                visible: !rowItem.modelData.glyph
-                                implicitSize: 26
-                                source: rowItem.modelData.glyph ? ""
-                                    : Quickshell.iconPath(rowItem.modelData.icon || "application-x-executable", "application-x-executable")
-                            }
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: !!rowItem.modelData.glyph
-                                radius: 15
-                                color: Qt.rgba(rowItem.badge.r, rowItem.badge.g, rowItem.badge.b, 0.2)
-                                Pill.MaterialIcon {
-                                    anchors.centerIn: parent
-                                    text: rowItem.modelData.glyph || ""
-                                    color: rowItem.badge
-                                    font.pixelSize: 17
-                                }
-                            }
-                        }
-                        Column {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Text {
-                                width: parent.width
-                                text: rowItem.modelData.title || ""
-                                color: root.ink
-                                font.family: R.Theme.fontPrimary
-                                font.pixelSize: 13
-                                font.weight: rowItem.on ? Font.DemiBold : Font.Normal
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                visible: text.length > 0
-                                text: rowItem.modelData.sub || ""
-                                color: root.ink
-                                opacity: 0.5
-                                font.family: R.Theme.fontPrimary
-                                font.pixelSize: 11
-                                elide: Text.ElideRight
-                            }
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            width: parent.width
+                            text: rowItem.modelData.title || ""
+                            color: root.ink
+                            font.family: root.face
+                            font.pixelSize: 14
+                            font.weight: rowItem.on ? Font.DemiBold : Font.Medium
+                            elide: Text.ElideRight
                         }
                         Text {
-                            visible: rowItem.on && !!rowItem.modelData.run
-                            text: rowItem.modelData.hint || "Aç"
-                            color: root.accent
-                            font.family: R.Theme.fontPrimary
-                            font.pixelSize: 11
+                            width: parent.width
+                            visible: text.length > 0
+                            text: rowItem.modelData.sub || ""
+                            color: root.dim
+                            font.family: root.face
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
                         }
                     }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: root.sel = rowItem.index
-                        onClicked: { root.sel = rowItem.index; root.activate(); }
+                    Text {
+                        visible: rowItem.on && !!rowItem.modelData.run
+                        text: "Enter · " + (rowItem.modelData.hint || "Aç")
+                        color: root.accent
+                        font.family: root.face
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
                     }
                 }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: root.sel = rowItem.index
+                    onClicked: { root.sel = rowItem.index; root.activate(); }
+                }
             }
+        }
+
+        // ayırıcı + tuş ipuçları (Kor Merkezi → Başlatıcı → Alt satırda tuş ipuçları)
+        Rectangle {
+            visible: root.hints
+            x: root.pad
+            y: list.y + list.height + 8
+            width: root.panelW - 2 * root.pad
+            height: 1
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.06)
+        }
+        Row {
+            visible: root.hints
+            x: root.pad + 6
+            y: list.y + list.height + 9 + (root.footerH - height) / 2
+            spacing: 16
+            Repeater {
+                model: root.mode === "power"
+                    ? [["↑↓", "seç"], ["Enter", "uygula"]]
+                    : [["↑↓", "seç"], ["Tab", "eylemler"], ["=", "hesap"], [">", "komut"]]
+                Text {
+                    required property var modelData
+                    textFormat: Text.StyledText
+                    text: "<font color=\"" + root.ink + "\">" + modelData[0] + "</font>  " + modelData[1]
+                    color: root.dim
+                    font.family: root.face
+                    font.pixelSize: 11
+                }
+            }
+        }
+        Text {
+            visible: root.hints
+            anchors.right: parent.right
+            anchors.rightMargin: root.pad + 6
+            y: list.y + list.height + 9 + (root.footerH - height) / 2
+            textFormat: Text.StyledText
+            text: "<font color=\"" + root.ink + "\">Esc</font>  kapat"
+            color: root.dim
+            font.family: root.face
+            font.pixelSize: 11
         }
     }
 }

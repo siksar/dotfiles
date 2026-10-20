@@ -19,7 +19,7 @@ in
     # hyprlock PAM servisi şart; yoksa kilit parolayı hiç kabul etmez.
     programs.hyprlock.enable = true;
 
-    # Modülün sistem hypridle'ı KAPALI: wants-symlink'i GDM greeter'ına sızıyordu. Tek sahibi HM (session.nix).
+    # Modülün sistem hypridle'ı KAPALI: wants-symlink'i greeter oturumuna sızıyordu. Tek sahibi HM (session.nix).
     services.hypridle.enable = lib.mkForce false;
 
     # AQ_DRM_DEVICES: ':' ile bölünür, her parça DOSYA YOLU (iki nokta içermeyen symlink).

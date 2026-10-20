@@ -48,17 +48,31 @@ hl.window_rule({
 -- Paket: home/desktop/hyprland/hyprglass.nix (Hyprland sürümüne kilitli);
 -- yüklenemezse blok atlanır, pencereler look.lua blur'unda kalır.
 -- Canlı ayar: hyprctl keyword plugin:hyprglass:<ayar> <değer>
+-- Değerler Kor Merkezi → Görünüm → Bulanıklık ve cam (varsayılan 2.0 / 0.51 / #3a302922).
+local kor = require("kor")
+local G = kor.K.hypr.glass
 if hl.plugin.hyprglass then
     hl.plugin.hyprglass.config({
-        enabled        = true,
+        enabled        = G.enabled,
         default_theme  = "dark",
         default_preset = "glass",
-        blur_strength  = 2.0,
-        glass_opacity  = 0.51,
-        tint_color     = 0x8899aa22,
+        blur_strength  = G.blur_strength,
+        glass_opacity  = G.opacity,
+        tint_color     = kor.hexnum(G.tint), -- Kor: ılık cizgi tonu (Ryoku'nun mavimsi 0x8899aa22'si yerine)
         brightness     = 1.0,
     })
 end
+
+-- Kor Merkezi (Super+,): Quickshell penceresi (sınıf org.quickshell, başlık sabit). Yüzer,
+-- ortada; saydamlığı kendisi çizer (%94 zemin) — global %70 üstüne binmesin, cam arkasında.
+hl.window_rule({
+    name  = "kor-center",
+    match = { class = "^(org\\.quickshell)$", title = "^(Kor Merkezi)$" },
+    float   = true,
+    center  = true,
+    size    = "1360 880",
+    opacity = "1.0 override 1.0 override",
+})
 
 -- Polkit parola penceresi (hyprpolkitagent): yüzer, ortada, her alanda görünür.
 -- match alanlarının HEPSİ tutmalı — bu yüzden yalnız sınıf.
@@ -147,6 +161,16 @@ hl.window_rule({
     float = true,
 })
 
+-- DLSS 5 ayar penceresi (dlssnr-gui, Super+Shift+F9): oyunun üstünde yüzer, tüm alanlarda görünür.
+hl.window_rule({
+    name  = "dlssnr-gui",
+    match = { class = "^(\\.?dlssnr[-_]gui.*)$" },
+    float = true,
+    size  = "560 760",
+    move  = "monitor_w-580 60",
+    pin   = true,
+})
+
 -- Oyunlar (Proton → XWayland, sınıf steam_app_<id>): içerik türünü "game" işaretle.
 -- direct_scanout = 2 (main.lua) yalnız bu türde kompozisyonu atlar. Kilitlenmeye
 -- karşı koruma yukarıdaki idle-inhibit-fullscreen kuralından gelir; pencere
@@ -159,6 +183,10 @@ hl.window_rule({
     match = { class = "^(steam_app_.*|gamescope)$" },
     content   = "game",
     immediate = true,
+    -- Global %70 saydamlık pencere kipindeki oyunda duvar kağıdını içinden gösteriyordu; kare değiştikçe
+    -- bulanık arka plan pırpır gibi görünüyordu (Tsushima pencere kipi, 18 Eki 2026). Tam ekranda zaten opak.
+    opacity   = "1.0 override 1.0 override",
+    no_blur   = true,
 })
 
 -------------------------------------------------------------------------------

@@ -1,13 +1,15 @@
-# Şarkı sözleri yüzeyi (Super+M), UWSM Hyprland oturumu. Ryoku'daki `lyrics` bar
-# eklentisinin (~/ryoku-plugins/lyrics) servisi + paneli, ryoku-shell'siz:
-# lyrics/Main.qml (MPRIS + lrclib.net) ve lyrics/Panel.qml eklentiyle aynı dosyalar,
-# lyrics/shell.qml onları odaktaki ekranın üstünde cam bir kartta açar.
-# Ryoku.PluginKit (tema) ryoku-qs'in import yolunda; palet theme-sync'in colors.json'u.
-{ config, lib, osConfig ? { }, ... }:
+# Şarkı kartı (Super+M), UWSM Hyprland oturumu. Ryoku'daki `lyrics` bar eklentisinin
+# (~/ryoku-plugins/lyrics) servisi, ryoku-shell'siz ryoku-qs ile koşar:
+# lyrics/Main.qml (MPRIS + lrclib.net) veriyi, lyrics/KorCard.qml Kor tasarımındaki
+# kartı (alt kısımda senkron sözler) çizer; lyrics/shell.qml kartı üst ortada açar.
+# Renkler kartta sabit Kor paletidir; Ryoku.PluginKit yalnız simge ve Theme.joinArtists için.
+{ config, lib, pkgs, osConfig ? { }, ... }:
 
 let
   ryogami = osConfig.systemd.user.services.ryogami or null;
-  enabled = (osConfig.desktop.hyprland.enable or false) && ryogami != null;
+  # Kor Merkezi → Uygulamalar → Şarkı sözleri kartı.
+  enabled = (osConfig.desktop.hyprland.enable or false) && ryogami != null
+    && (import ../../../lib/kor { inherit pkgs; }).v.apps.lyrics;
   target = config.wayland.systemd.target;
 
   # ryoku-qs: Ryoku'nun QML modülleriyle sarılı quickshell (ryoku-bridge.nix'teki gibi).

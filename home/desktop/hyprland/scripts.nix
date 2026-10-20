@@ -1,4 +1,4 @@
-# MODÜL DEĞİL, fonksiyon. home.packages'a girmez (GNOME/COSMIC'e sızmasın);
+# MODÜL DEĞİL, fonksiyon. home.packages'a girmez (Ryoku oturumuna sızmasın);
 # Lua/waybar store yoluyla çağırır.
 { pkgs }:
 
@@ -15,6 +15,14 @@ let
   '';
 in
 {
+  # gsettings: kullanıcı birimlerinin XDG_DATA_DIRS'inde org.gnome.desktop şemaları yok
+  # ("No schemas installed") ve dconf GIO modülü olmadan yazılar bellekte kalır (17 Eki ölçüldü).
+  gsettings = pkgs.writeShellScriptBin "gsettings" ''
+    export XDG_DATA_DIRS="${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+    export GIO_EXTRA_MODULES="${pkgs.dconf.lib}/lib/gio/modules"
+    exec ${pkgs.glib}/bin/gsettings "$@"
+  '';
+
   # Başlatıcı: layer-shell LD_PRELOAD ile (libwayland'dan önce); launcher.py bunları çocuklardan siler.
   launcher =
     let

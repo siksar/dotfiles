@@ -50,7 +50,7 @@ Rectangle {
     width: Math.round(row.width + 2 * ws.padX)
     height: ws.restHeight
     radius: height / 2
-    color: Qt.rgba(R.Theme.shadow.r, R.Theme.shadow.g, R.Theme.shadow.b, 0.82)
+    color: Qt.rgba(R.Theme.surfaceContainer.r, R.Theme.surfaceContainer.g, R.Theme.surfaceContainer.b, 0.78) // Kor yuzey-cam
 
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
