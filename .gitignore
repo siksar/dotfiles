@@ -14,3 +14,8 @@ secrets/
 # Python bayt kodu ve büyük yerel arşivler
 __pycache__/
 /DLC.7z
+
+# Vim takas artığı ve yerel notlar
+.swp
+/result
+/ryzen-ai-350-linux-ekim-2026.md
