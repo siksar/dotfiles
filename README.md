@@ -14,6 +14,18 @@ bash scripts/verify-context.sh                             # iki eval + statix +
 `/etc/nixos` bu repoya symlink. Pil watt'ı: `current_now × voltage_now / 1e12`
 (firmware `power_now` bildirmez).
 
+## Kor Merkezi
+
+Bar, başlatıcı, Hyprland, oturum ve Nix ayarlarının GUI'si; inşa et / test et / uygula
+düğmeleriyle (`Super+,`, başlatıcıda "Kor Merkezi", ya da `kor-center [sayfa]`).
+
+- Ayarların tek kaynağı `lib/kor/schema.json` (alanlar, varsayılanlar) + `lib/kor/settings.json`
+  (yalnız varsayılandan farklılar). Nix bunları `lib/kor/default.nix` ile okur; GUI ve `korctl` yazar.
+- Bar/Hyprland/kitty değişiklikleri inşa beklemeden canlı gelir (`~/.local/state/kor/live.*`);
+  kalıcı olması için **Uygula** (= inşa + `switch-to-configuration switch`, parola sorar).
+- Komut satırı: `korctl state | set <anahtar> <json> | ops start build|test|switch | gens | binds`.
+- Gece kipi `night.*` (varsayılan 01:30 → 07:00): ekran, klavye ve fare ışığı söner, uyku kilitlenir.
+
 ## Ağaç
 
 ```

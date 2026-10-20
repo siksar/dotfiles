@@ -1,8 +1,18 @@
-Tek host `nixos` (AERO X16 EG61H), kullanıcı `zixar`. Yorum ve commit mesajları Türkçe. Ağaç ve donanım: README.md.
+Tek host `nixos` (AERO X16 EG61H: Ryzen AI 7 350 = 4 Zen5 + 4 Zen5c, 860M + RTX 5060 PRIME), kullanıcı `zixar`. Yorum/commit Türkçe.
 
-- `system/` + `usr/` NixOS modülü, `home/` HM modülü: birbirini import edemez; ortak olan `lib/`'de (`{ pkgs }:` fonksiyonu).
-- Flake yalnız git'in izlediği dosyaları görür: yeni dosyayı eval'den önce `git add`.
-- `''…''` içindeki `#` script metnidir, hash'e girer (wmi.nix, openrgb.nix, ryzen-smu.nix'te pahalı yeniden derleme).
-- `nixfmt`'i ağaç genelinde çalıştırma (hizalı yorumları bozar).
-- Davranışsal olmayan değişikliği (taşıma, yorum) drvPath öncesi/sonrası eşitliğiyle kanıtla.
-- `Documentation/` eski ölçüm defterleri: tarihçe, bağlayıcı değil; yalnız gerekince oku.
+Ağaç: `system/` `usr/` = NixOS, `home/` = HM; birbirini import etmez, ortak kod `lib/` (`{ pkgs }:`).
+Oturumlar: Hyprland/UWSM (varsayılan, HM rice'ı) ve Ryoku (`system/desktop/ryoku.nix`, katmanlı XDG_CONFIG_HOME). HM servisleri yalnız `wayland-session@hyprland.desktop.target`'a bağlanır.
+
+Doğrulama:
+- Eval: `nix eval --raw .#nixosConfigurations.nixos.config.system.build.toplevel.drvPath`; tam kapı `scripts/verify-context.sh`.
+- Davranış değişmeyen iş (taşıma, yorum) drvPath öncesi/sonrası eşit olmalı.
+- Davranışsal değişiklik: `nh os build`, ardından canlı sistemde ölç (sysfs, `systemd-analyze`, journal). `switch`'i kullanıcı yapar.
+
+Tuzaklar:
+- Flake yalnız git'in izlediği dosyayı görür: yeni dosyada önce `git add`.
+- `''…''` içi script metnidir, `#` dahil hash'e girer; wmi/openrgb/ryzen-smu/çekirdek değişimi uzun yerel derleme demek.
+- `nixfmt`'i ağaç geneline çalıştırma (hizalı yorumlar).
+- Güç/CPU kararlarının tek otoritesi `power-display.nix`; oyun yolu `lib/gamerun.nix` ↔ `sched.nix` (game-perf). Yeni yazıcı ekleme, oraya bağla.
+- Yorumlardaki ölçümler (W, ms, tarih) gerekçedir. Yeni ölçüm olmadan geri alma; ölçüm eskidiyse yeniden ölç.
+
+`Documentation/` eski ölçüm defteri: bağlayıcı değil, gerekince oku.
