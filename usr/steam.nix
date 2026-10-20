@@ -15,7 +15,7 @@
     # gamerun'ı pressure-vessel kum havuzuna koyar (/usr/bin/gamerun).
     extraPackages = [ (import ../lib/gamerun.nix { inherit pkgs; }) ];
 
-    # GDM'de "Steam (gamescope)" oturumu: SteamOS gibi Big Picture, compositor = gamescope (DRM).
+    # SDDM'de "Steam (gamescope)" oturumu: SteamOS gibi Big Picture, compositor = gamescope (DRM).
     # Panel iGPU'da → gamescope oraya; oyunlar launch options'taki gamerun ile dGPU'da.
     gamescopeSession = {
       enable = true;
@@ -27,6 +27,10 @@
       ];
     };
   };
+
+  # MFG araçları (lib/mfg.nix): mfgctl (Streamline yükseltme, OptiScaler fork'u → DLSS-G/MFG) PATH'te;
+  # lsfg-vk katmanı explicit manifest olarak — yalnız gamerun GR_LSFG'de VK_INSTANCE_LAYERS'la yüklenir.
+  environment.systemPackages = with (import ../lib/mfg.nix { inherit pkgs; }); [ mfgctl lsfgLayer ];
 
   # Elle kullanım için (gamerun GR_GS kendi store yolunu kullanır). capSysNice YOK: setcap'li
   # sarmalayıcı Steam'in bwrap kum havuzunda (no_new_privs) açılamıyor.

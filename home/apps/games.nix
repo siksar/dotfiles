@@ -10,6 +10,54 @@
     pkgs.heroic
   ];
 
+  # DLSS 5 (usr/dlss5.nix): hedef oyunlarda açık. Model DLL'i yoksa gamerun sessizce atlar, oyun
+  # normal açılır. Tsushima'nın kendi DLSS'i (SR/FG) ayrıca PROTON_DLSS_UPGRADE ile güncel sürümde;
+  # KCD ve Sekiro'da DLSS yok → hareket vektörü optical flow'dan sentezlenir.
+  # Launch options "gamerun %command%" olmalı (üçünde de var, 17 Eki).
+  xdg.configFile = builtins.listToAttrs (map
+    (g: {
+      name = "gamerun/${g.id}.env";
+      value.text = "# ${g.name} — home/apps/games.nix (elle değiştirme; launch options ezer)\n"
+        + "GR_DLSS5=${g.dlss5 or "1"}\nGR_DLSS5_SET=${g.set}\n" + "GR_FG=${g.fg}\n" + (g.extra or "");
+    })
+    # set: model ayarı. KCD ölçümü 17 Eki 2026 (2560x1600, aynı sahne, MangoHud): DLSS 5 kapalı 54 FPS;
+    # workingscale 0.5 → 33, 0.6 → 30, 0.75 → 25, 1.0 → 19. 0.5 ile 0.75 arasında görsel fark kırpmada
+    # seçilmiyor → 0.5. Stil: Natural ahşap/zemine sıcak ışık veriyor, Default/Cinematic sahneyi gri-
+    # soluk bırakıyor → style=1. Sekiro (17 Eki): 0.5 ile oyunun 60 FPS tavanında, kayıpsız.
+    # fg: Smooth Motion (GR_FG). KCD/Sekiro'nun kendi FG'si yok → açık. Tsushima'nın kendi DLSS FG'si var
+    # (oyun içi seçenek, PROTON_DLSS_UPGRADE güncel dlssg) → Smooth Motion üst üste binmesin, kapalı.
+    # KCD 18 Eki 2026: Smooth Motion açılışta aralıklı siyah ekran (ilk karede Main/RenderThread d3d11'de
+    # %100 CPU, GPU %0). FG açık 13 açılışın 8'i takıldı (DLSS 5'le 7/6, tek başına 6/2); FG kapalı hiç.
+    # Katman sırası, IDLE_REPAINT, yardımcıyı önceden başlatmak değiştirmedi → KCD'de FG kapalı.
+    #
+    # Tsushima: DLSS 4.5 DLL'leri + sürücü override'ı (gamerun GR_MFG / GR_DLSS_PRESET → dxvk-nvapi DRS).
+    # MFG için oyun klasöründeki sl.*.dll elle 2.4 → 2.14.16 yapıldı (eskileri sl-2.4-yedek/); Steam
+    # doğrulaması geri alırsa GR_MFG ≥ 3 / dyn açılışta mfgctl sl-upgrade yeniden yapar.
+    # 18 Eki 2026 gece, pencere kipi, Performance + preset K, oyun içi FG AÇIK, ormanda ısınmış oyun
+    # (MangoHud CSV, sunulan / gerçek, kare zamanı sd, %1 low):
+    #   FG yok 48 · 3x 109/36 sd 0,57 %1 82 · 4x 136/34 sd 0,49 %1 97 · 5x 155/31 sd 0,47 %1 105 (karelerin
+    #   %10'u 165 Hz aralığından kısa) · dyn:6 hedef 158 → 158 ama sd 1,09 %1 76, %33'ü 165 Hz üstü.
+    # Her çarpan adımı gerçek kareden yalnız 2–3 FPS alıyor; kullanıcı gecikme fark etmedi. 4x: ağır
+    # sahnede 136, hafif sahnede gerçek ~40 → ~160 ile panel içinde kalıyor; 5x hafifte 165'i aşar.
+    # Elle deneme: ~/.config/gamerun/2215430.local.env (GR_MFG=…) bu dosyayı ezer.
+    # 18 Eki 2026, aynı kayıt noktası, tam ekran, MangoHud (sunulan kare / gerçek kare):
+    #   Quality: FG yok 45 · 2x 76/38 · 4x 120/30 (270–300 sıçramalı) · 6x 154/26 · dinamik 162/27
+    #   Performance (sr_mode=0, 1280x800): FG yok 54 · 2x 85/42 (frametime sd 0,2 ms)
+    #   Pencere kipi, Performance: 2x 85 · 4x 132/33 (%1 112) · dinamik ≤6x 164 (%1 146)
+    # GPU 85 W tavanında (sw_power_cap) → çarpan arttıkça gerçek kare düşüyor; 4x+ sayıyı büyütüp
+    # gecikmeyi ağırlaştırıyor (kullanıcı: "150 görünüyor, 40 FPS KCD'den ağır"). Kullanıcının elle
+    # karşılaştırmasında en akıcısı FG KAPALI Performance çıkmıştı (18 Eki öğleden sonra, pencere/tam
+    # ekran karışık ölçümler); aynı gece temiz ölçümle MFG 4x'e geçildi (yukarıda). Preset M FG'siz K'dan
+    # pahalı (42 / 45) → K.
+    # DLSS 5 kapalı: katman sunulan her kareyi işlerdi.
+    [
+      { id = "2215430"; name = "Ghost of Tsushima DIRECTOR'S CUT"; set = "style=1 workingscale=0.5"; fg = "0";
+        dlss5 = "0";
+        extra = "GR_MFG=4\nGR_DLSS_PRESET=k\nGR_DLSS_DRS=ngx_dlss_sr_mode=0\n"; }
+      { id = "379430";  name = "Kingdom Come: Deliverance";        set = "style=1 workingscale=0.5"; fg = "0"; }
+      { id = "814380";  name = "Sekiro: Shadows Die Twice";        set = "style=1 workingscale=0.5"; fg = "1"; }
+    ]);
+
   # gamerun her oyuna yükler, GİZLİ başlar. Renk/yazı Stylix'ten (stylix.targets.mangohud).
   programs.mangohud = {
     enable = true;

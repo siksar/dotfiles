@@ -1,7 +1,8 @@
 # gamerun — Steam / Prism (mc-run) / emu-run ortak oyun sarmalayıcısı.
 # - Yan etkiler (taskset, game-perf, PRIME) başarısız olursa uyar ve devam et; oyun hep açılır.
 # - game-perf.service doğrudan sürülür (gamemoderun'a gerek yok).
-# - Ayar sırası: launch options env'i > ~/.config/gamerun/<SteamAppId>.env > default.env > varsayılan.
+# - Ayar sırası: launch options env'i > ~/.config/gamerun/<SteamAppId>.local.env (elle) > <SteamAppId>.env
+#   (home/apps/games.nix) > default.env > varsayılan.
 # - MangoHud (GR_HUD) ve gamescope (GR_GS) 8 Eki 2026'da bu makinede denendi: çalışıyor.
 #   gamescope'un eski "çöküyor" sorunu cihaz seçimiydi — NVIDIA'yı seçince sunum iGPU'ya
 #   geçemiyor, siyah ekran; --prefer-vk-device iGPU ile oyun yine dGPU'da çizilir.
@@ -13,6 +14,7 @@
 let
   # gamescope'un kompozisyon cihazı = paneli süren iGPU (Radeon 860M).
   igpuVk = "1002:1114";
+  mfgctl = "${(import ./mfg.nix { inherit pkgs; }).mfgctl}/bin/mfgctl";
 in
 
 pkgs.writeShellScriptBin "gamerun" ''
@@ -39,7 +41,8 @@ pkgs.writeShellScriptBin "gamerun" ''
   # Satır biçimi KEY=değer (# yorum). Önce tanımlanan kazanır → env > appid > default.
   # Değer olduğu gibi alınır (tırnak/genişletme yok).
   GR_CONF="''${XDG_CONFIG_HOME:-$HOME/.config}/gamerun"
-  for GR_F in "$GR_CONF/''${SteamAppId:-_}.env" "$GR_CONF/default.env"; do
+  # <appid>.local.env: elle deneme katmanı (HM yönetmez; home/apps/games.nix'teki <appid>.env'i ezer).
+  for GR_F in "$GR_CONF/''${SteamAppId:-_}.local.env" "$GR_CONF/''${SteamAppId:-_}.env" "$GR_CONF/default.env"; do
     [ -r "$GR_F" ] || continue
     gr_say "ayar: $GR_F"
     while IFS= read -r GR_L || [ -n "$GR_L" ]; do
@@ -75,6 +78,71 @@ pkgs.writeShellScriptBin "gamerun" ''
   # Kapatmak: PROTON_DLSS_UPGRADE=0 gamerun %command%
   export PROTON_DLSS_UPGRADE="''${PROTON_DLSS_UPGRADE:-1}"
 
+  # Oyunun exe'si (Proton: "proton waitforexitandrun <exe>") — oyun klasörüne dokunan adımlar için.
+  GR_EXE=""
+  for GR_A in "$@"; do
+    case "$GR_A" in *.exe|*.EXE|*.Exe) GR_EXE="$GR_A"; break ;; esac
+  done
+
+  # ---- 2b') DLSS 4.5 + MFG: sürücü override'ı (dxvk-nvapi DRS = Windows'ta NVIDIA App override'ı) ----
+  #   GR_MFG=          → oyunun kendi FG ayarı        GR_MFG=off → FG kapalı (oyun içi açık kalsa da)
+  #   GR_MFG=2..6      → sabit çarpan (RTX 50)        GR_MFG=dyn[:MAX] → dinamik MFG, ≤ MAX kat (vars. 4)
+  #   GR_MFG_FPS=N     → dinamikte hedef (vars. 158: VRR tavanı 165'in hemen altı)
+  #   GR_DLSS_PRESET   → latest (vars., DLSS 4.5: M/L) | k (DLSS 4, daha ucuz) | m | l | default
+  #   GR_DLSS_DRS      → ek ham anahtarlar, ör. ngx_dlss_sr_mode=0 (Performance'a zorla)
+  # Oyun kendi DLSS-FG'sini açmış olmalı (yoksa FG override'ı boşa düşer); FG'siz oyunlarda OptiScaler
+  # yolu (mfgctl opti install). Proton-CachyOS DRS'yi setdefault'la koyduğu için override bayrakları da
+  # burada. DXVK_NVAPI_DRS_SETTINGS elle verilmişse hiçbirine dokunulmaz.
+  # 18 Eki 2026 Tsushima (85 W GPU): 2x 85/42 sunulan/gerçek; 4x 120/30 → çarpan arttıkça gerçek kare
+  # düşüyor, his ağırlaşıyor. 5060 Laptop'ta tatlı nokta 2x–3x ya da dyn:3.
+  if [ -z "''${DXVK_NVAPI_DRS_SETTINGS:-}" ] && [ "$PROTON_DLSS_UPGRADE" != "0" ]; then
+    GR_DRS="ngx_dlss_sr_override=on,ngx_dlss_rr_override=on,ngx_dlss_fg_override=on"
+    GR_DRS="$GR_DRS,ngx_dlss_sr_override_render_preset_selection=render_preset_''${GR_DLSS_PRESET:-latest}"
+    GR_DRS="$GR_DRS,ngx_dlss_rr_override_render_preset_selection=default"
+    case "''${GR_MFG:-}" in
+      "") ;;
+      off|0|1) GR_DRS="$GR_DRS,ngx_dlssg_mode=off" ;;
+      [2-6]) GR_DRS="$GR_DRS,ngx_dlssg_multi_frame_count=$((GR_MFG - 1))" ;;
+      dyn|dyn:[2-6])
+        GR_M="''${GR_MFG#dyn}"; GR_M="''${GR_M#:}"
+        GR_DRS="$GR_DRS,ngx_dlssg_mode=dynamic,ngx_dlssg_dynamic_multi_frame_count_max=$((''${GR_M:-4} - 1))"
+        GR_DRS="$GR_DRS,ngx_dlssg_dynamic_target_frame_rate=''${GR_MFG_FPS:-158}"
+        ;;
+      *) gr_say "UYARI: GR_MFG=''${GR_MFG} tanınmadı (off|2..6|dyn[:N]) — yok sayıldı" ;;
+    esac
+    [ -n "''${GR_DLSS_DRS:-}" ] && GR_DRS="$GR_DRS,$GR_DLSS_DRS"
+    export DXVK_NVAPI_DRS_SETTINGS="$GR_DRS"
+  fi
+
+  # Streamline < 2.7 MFG bilmiyor, < 2.11 dinamik MFG'yi: çarpan > 2 istenince oyunun sl.*.dll'leri resmî
+  # SDK'yla yükseltilir (yedekli; Steam doğrulaması geri alırsa bir sonraki açılışta yeniden).
+  # GR_SL_UPGRADE=0 → hiç dokunma, =force → MFG destekli eski sürümü de en yeniye çek.
+  if [ -n "$GR_EXE" ] && [ "''${GR_SL_UPGRADE:-1}" != "0" ]; then
+    GR_SLMIN=""
+    case "''${GR_MFG:-}" in
+      [3-6]) GR_SLMIN=2.7 ;;
+      dyn*)  GR_SLMIN=2.11 ;;
+    esac
+    if [ "''${GR_SL_UPGRADE:-1}" = "force" ]; then
+      ${mfgctl} sl-upgrade "$GR_EXE" --force || true
+    elif [ -n "$GR_SLMIN" ]; then
+      ${mfgctl} sl-upgrade "$GR_EXE" --min "$GR_SLMIN" || true
+    fi
+  fi
+
+  # OptiScaler (mfgctl opti install): FG'siz oyunda upscaler girdisinden NVIDIA DLSS-G/MFG. Kuruluysa
+  # exe'nin yanındaki dxgi.dll'i Wine'a yükletir; GR_MFG çarpanını OptiScaler'ın kendi çıkışına da yazar.
+  # Proton-CachyOS'un kendi OptiScaler'ı (PROTON_USE_OPTISCALER, ana proje, FG çıkışı dlssg yok) çakışır.
+  if [ -n "$GR_EXE" ] && ${mfgctl} opti active "$GR_EXE"; then
+    export WINEDLLOVERRIDES="dxgi=n,b''${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+    unset PROTON_USE_OPTISCALER
+    case "''${GR_MFG:-}" in
+      [2-6]|dyn) ${mfgctl} opti fg "$GR_EXE" "$GR_MFG" ''${GR_MFG_FPS:+--target-fps "$GR_MFG_FPS"} || true ;;
+      dyn:*)     ${mfgctl} opti fg "$GR_EXE" dyn ''${GR_MFG_FPS:+--target-fps "$GR_MFG_FPS"} || true ;;
+    esac
+    GR_OPTI=1
+  fi
+
   # ---- 2c) Katmanlar: Wine-Wayland, MangoHud, gamescope (içten dışa sarılır) ----
   # GR_WAYLAND=1 → Proton'un yerel Wayland sürücüsü (XWayland yok; GE/CachyOS/Proton 10+).
   [ "''${GR_WAYLAND:-0}" = "1" ] && export PROTON_ENABLE_WAYLAND=1
@@ -87,9 +155,124 @@ pkgs.writeShellScriptBin "gamerun" ''
     export DXVK_FRAME_RATE="$GR_FPS" VKD3D_FRAME_RATE="$GR_FPS"
   fi
 
+  # GR_DLSS5=1 → DLSS 5 Neural Rendering (usr/dlss5.nix): sunulan kare Proton altındaki NGX
+  # yardımcısından geçer; hareket vektörü optical flow'dan → DLSS'siz oyunlarda da (Sekiro, KCD).
+  # Katman yalnız oyuna açılır (gamescope'un kendi swapchain'ine değil). Yardımcı kapalıysa arka
+  # planda başlatılır (ilk açılışta Proton prefix'i ~1 dk), katman 5 sn'de bir yeniden bağlanır;
+  # bağlanana dek kareler olduğu gibi geçer. Canlı aç/kapa: Hyprland Super+F9.
+  GR_DLSS5="''${GR_DLSS5:-0}"
+  GR_DLSS5_OWN=0
+  GR_DLSSNR=/run/current-system/sw/bin/dlssnr-helper
+  if [ "$GR_DLSS5" = "1" ]; then
+    # status, modeli Steam kütüphanesinden bağlama adımını da koşturur (lib/dlssnr.nix).
+    GR_DLSS5_ST=""
+    [ -x "$GR_DLSSNR" ] && GR_DLSS5_ST=$("$GR_DLSSNR" status 2>/dev/null)
+    if [ ! -x "$GR_DLSSNR" ]; then
+      gr_say "UYARI: GR_DLSS5=1 ama dlssnr-helper yok (usr/dlss5.nix) — yok sayıldı"
+      GR_DLSS5=0
+    elif [ ! -e "''${XDG_DATA_HOME:-$HOME/.local/share}/dlssnr/binaries/nvngx_dlssnr.dll" ]; then
+      # Model yoksa yardımcı yalnız VRAM ve Proton açılışı harcar, kareye dokunmaz → hiç kurma.
+      gr_say "DLSS 5 atlandı: nvngx_dlssnr.dll yok (dlssnr-helper import-binaries <klasör>)"
+      GR_DLSS5=0
+    fi
+  fi
+  if [ "$GR_DLSS5" = "1" ]; then
+    case "$GR_DLSS5_ST" in
+      "helper running"*) ;;
+      *)
+        ${pkgs.util-linux}/bin/setsid "$GR_DLSSNR" start >/dev/null 2>&1 &
+        GR_DLSS5_OWN=1
+        gr_say "DLSS 5 yardımcısı başlatılıyor (log: ~/.local/state/dlssnr/helper.log)"
+        ;;
+    esac
+    # GR_DLSS5_SET="style=1 workingscale=0.5" → oyun başına model ayarı (dlssnr-shmctl set). Başlık
+    # katman bağlanınca yeniden kurulabildiği için bağlantıyı bekleyip öyle yazar (≤ 3 dk, arka planda).
+    if [ -n "''${GR_DLSS5_SET:-}" ]; then
+      (
+        GR_CTL=/run/current-system/sw/bin/dlssnr-shmctl
+        GR_SHMF="/dev/shm/dlssnr-$("$GR_CO/id" -u)/shm.bin"
+        for _ in $(${pkgs.coreutils}/bin/seq 1 180); do
+          case "$("$GR_CTL" "$GR_SHMF" status 2>/dev/null)" in
+            *"layer_composition_up=1"*) break ;;
+          esac
+          ${pkgs.coreutils}/bin/sleep 1
+        done
+        for GR_KV in $GR_DLSS5_SET; do
+          "$GR_CTL" "$GR_SHMF" set "''${GR_KV%%=*}" "''${GR_KV#*=}" >/dev/null 2>&1
+        done
+      ) &
+    fi
+    # Steam'in FHS ortamında da manifest bulunsun (MangoHud'la aynı yol: XDG_DATA_DIRS).
+    export XDG_DATA_DIRS="/run/current-system/sw/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+    # Yardımcıyla aynı dosya: /tmp değil (Steam FHS'inde özel tmpfs) — lib/dlssnr.nix shmPath.
+    export DLSSNR_SHM="/dev/shm/dlssnr-$("$GR_CO/id" -u)/shm.bin"
+    # Katmanın "idle repaint"i kapalı: oyun 250 ms kare sunmayınca (Super+F9'daki yeniden kurulum bunu
+    # yapıyor) oyunun swapchain'inden kendi görüntüsünü alıp sunuyor. DXVK görüntü sırasını kendi
+    # tuttuğu için bu DXVK'nın semaphore zincirini bozuyor; katman leg1 fence'ini sonsuz bekliyor ve
+    # oyun donuyor. 18 Eki 2026 KCD + Smooth Motion: F9 sonrası kalıcı donma, gdb'de dxvk-submit
+    # layer.cpp:1582 vkWaitForFences'ta, GPU %0. Duraklatılmış video için var, sürekli sunan oyuna gereksiz.
+    export DLSSNR_IDLE_REPAINT="''${DLSSNR_IDLE_REPAINT:-0}"
+  fi
+
+  # GR_FG=1 → NVIDIA Smooth Motion: sürücünün VK_LAYER_NV_present katmanı (RTX 40/50) iki gerçek kare
+  # arasına bir ara kare üretir; oyunun FG desteği gerekmez, DXVK/VKD3D (Vulkan) yolunda çalışır.
+  # 17 Eki 2026 (615.71.09, PRIME): NvPresent kaydı "System support: 1. Device support: 1".
+  # DLSS 5 ile birlikteyse sıra zorlanır: önce dlssnr gerçek kareyi işler, sonra NV_present ara kareyi
+  # üretir (upstream'in önerdiği sıra). Gecikme bir kare kadar artar; düşük FPS'te (<40) artefakt artar.
+  # MangoHud da NV_present'in ALTINA alınır: varsayılan sırada üstte kalıp yalnız gerçek kareleri
+  # sayıyor. 18 Eki 2026 KCD menü: FG kapalı 124 FPS; FG açık üstte 123, altta 243 (ekrana giden).
+  # UYARI: 18 Eki KCD'de Smooth Motion açılışta aralıklı kilitlendi (13 açılışın 8'i; DLSS 5'siz de),
+  # FG kapalıyken hiç kilitlenmedi → oyun başına deneyerek aç (home/apps/games.nix fg).
+  GR_HUD="''${GR_HUD:-1}"
+
+  # GR_LSFG=N → lsfg-vk (Lossless Scaling FG): hareket vektörü/derinlik İSTEMEZ, sunulan kareden N kat
+  # üretir → DLSS'i olmayan her DXVK/VKD3D oyununda MFG (Souls, Sekiro, KCD, Elden Ring). Kalite NVIDIA
+  # FG'sinin altında (HUD/kenar artefaktı), maliyeti düşük. Lossless.dll gerekir: Steam'de "Lossless
+  # Scaling" (993090) satın alınıp kurulmalı — dosya yoksa atlanır. GR_LSFG_FLOW=0.25–1.0 (vars. 0.75,
+  # düşük = ucuz), GR_LSFG_PERF=1 hafif model. Smooth Motion (GR_FG) ile birlikte açılmaz.
+  # ÖLÇÜLMEDİ (18 Eki 2026: Lossless.dll yok).
+  GR_LSFG="''${GR_LSFG:-0}"
+  if [ "$GR_LSFG" != "0" ]; then
+    GR_LSDLL="''${LSFGVK_DLL_PATH:-}"
+    if [ -z "$GR_LSDLL" ]; then
+      for GR_L in "$HOME/.local/share/Steam/steamapps" $(${pkgs.gnused}/bin/sed -n 's/^\s*"path"\s*"\(.*\)"/\1\/steamapps/p' \
+          "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf" 2>/dev/null); do
+        [ -e "$GR_L/common/Lossless Scaling/Lossless.dll" ] && { GR_LSDLL="$GR_L/common/Lossless Scaling/Lossless.dll"; break; }
+      done
+    fi
+    if [ -z "$GR_LSDLL" ] || [ ! -e "$GR_LSDLL" ]; then
+      gr_say "lsfg atlandı: Lossless.dll yok (Steam → Lossless Scaling kur ya da LSFGVK_DLL_PATH ver)"
+      GR_LSFG=0
+    else
+      export LSFGVK_DLL_PATH="$GR_LSDLL" LSFGVK_MULTIPLIER="$GR_LSFG"
+      export LSFGVK_FLOW_SCALE="''${GR_LSFG_FLOW:-0.75}"
+      [ "''${GR_LSFG_PERF:-0}" = "1" ] && export LSFGVK_PERFORMANCE_MODE=1
+      if [ "''${GR_FG:-0}" = "1" ]; then
+        gr_say "GR_LSFG açık → Smooth Motion (GR_FG) kapatıldı (iki FG üst üste binmez)"
+        GR_FG=0
+      fi
+    fi
+  fi
+
+  if [ "''${GR_FG:-0}" = "1" ] || [ "$GR_LSFG" != "0" ]; then
+    GR_LAYERS=""
+    if [ "''${GR_FG:-0}" = "1" ]; then
+      export NVPRESENT_ENABLE_SMOOTH_MOTION=1
+      # Manifestte göreli kütüphane adı var (libnvidia-present.so.<sürüm>); NixOS'ta dlopen ancak bu yolla bulur.
+      export LD_LIBRARY_PATH="/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      GR_LAYERS="VK_LAYER_NV_present"
+    else
+      # Explicit manifest usr/steam.nix'te (lib/mfg.nix lsfgLayer); XDG_DATA_DIRS'ten bulunur.
+      export XDG_DATA_DIRS="/run/current-system/sw/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+      GR_LAYERS="VK_LAYER_LSFGVK_frame_generation"
+    fi
+    [ "$GR_DLSS5" = "1" ] && GR_LAYERS="VK_LAYER_NV_dlssnr:$GR_LAYERS"
+    [ "$GR_HUD" = "1" ] && [ "''${GR_GS:-0}" = "0" ] && GR_LAYERS="$GR_LAYERS:VK_LAYER_MANGOHUD_overlay_64_x86_64"
+    export VK_INSTANCE_LAYERS="$GR_LAYERS''${VK_INSTANCE_LAYERS:+:$VK_INSTANCE_LAYERS}"
+  fi
+
   # GR_HUD=1 (varsayılan) → MangoHud yüklü ama GİZLİ başlar; Sağ Shift+F12 aç/kapa.
   # Ayarlar ~/.config/MangoHud/MangoHud.conf (home/apps/games.nix). GR_HUD=0 → hiç yükleme.
-  GR_HUD="''${GR_HUD:-1}"
 
   # GR_GS=1 → gamescope (yerel çözünürlük)   GR_GS=1920x1200 → o çözünürlükte çiz, FSR ile büyüt
   #   GR_GS_FILTER=fsr|nis|linear|pixel   GR_GS_ARGS="..." → ek bayraklar (ör. -o 30 odak dışı FPS)
@@ -104,10 +287,13 @@ pkgs.writeShellScriptBin "gamerun" ''
       GR_GSA="$GR_GSA --mangoapp"                       # gamescope içinde katman değil mangoapp
       export PATH="${pkgs.mangohud}/bin:$PATH"
     fi
+    # DLSS 5 katmanı gamescope'a değil içindeki oyuna: env -- sonrasına.
+    [ "$GR_DLSS5" = "1" ] && set -- ${pkgs.coreutils}/bin/env VKLayer_DLSS5=1 "$@"
     # shellcheck disable=SC2086 — bayrak listesi bilerek bölünür
     set -- ${pkgs.gamescope}/bin/gamescope $GR_GSA ''${GR_GS_ARGS:-} -- "$@"
-  elif [ "$GR_HUD" = "1" ]; then
-    set -- ${pkgs.mangohud}/bin/mangohud "$@"
+  else
+    [ "$GR_DLSS5" = "1" ] && export VKLayer_DLSS5=1
+    [ "$GR_HUD" = "1" ] && set -- ${pkgs.mangohud}/bin/mangohud "$@"
   fi
 
   # ---- 3) CPU maskesi delme (cores.nix maskesi yumuşak; varsayılan 16 CPU) ----
@@ -186,6 +372,11 @@ pkgs.writeShellScriptBin "gamerun" ''
 
   gr_cleanup() {
     trap - EXIT
+    # DLSS 5 yardımcısını biz açtıysak kapat (model + optical flow VRAM tutuyor).
+    if [ "$GR_DLSS5_OWN" = "1" ]; then
+      "$GR_DLSSNR" stop >/dev/null 2>&1 || true
+      gr_say "DLSS 5 yardımcısı durduruldu"
+    fi
     [ "$GR_PERF" = "1" ] || return 0
     "$GR_CO/rm" -f "$GR_STATE/$$" 2>/dev/null || true
     for GR_F in "$GR_STATE"/*; do
@@ -208,7 +399,7 @@ pkgs.writeShellScriptBin "gamerun" ''
   trap gr_forward INT TERM HUP     # Steam'in "Durdur" düğmesi oyuna ulaşsın
   trap gr_cleanup EXIT
 
-  gr_say "başlıyor — CPU=$GR_CPUS GPU=''${GR_GPU:-auto} perf=$GR_PERF hud=$GR_HUD gs=$GR_GS fps=''${GR_FPS:-yok} wayland=''${GR_WAYLAND:-0}"
+  gr_say "başlıyor — CPU=$GR_CPUS GPU=''${GR_GPU:-auto} perf=$GR_PERF hud=$GR_HUD gs=$GR_GS fps=''${GR_FPS:-yok} wayland=''${GR_WAYLAND:-0} dlss5=$GR_DLSS5 fg=''${GR_FG:-0} mfg=''${GR_MFG:-oyun} opti=''${GR_OPTI:-0} lsfg=$GR_LSFG"
 
   "$@" &
   gr_child=$!
