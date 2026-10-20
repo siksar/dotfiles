@@ -24,7 +24,7 @@ in
 
   environment.systemPackages = [ aero-mux ];
 
-  # acpi_call (wmi.nix → aero-eg61h modülü yükler) + iki DRM kartı; GDM'den önce bitmeli.
+  # acpi_call (wmi.nix → aero-eg61h modülü yükler) + iki DRM kartı; DM'den (SDDM) önce bitmeli.
   systemd.services.aero-mux-detect = {
     description = "MUX modunu algıla, birincil GPU symlink'lerini kur";
     wantedBy = [ "display-manager.service" ];

@@ -23,7 +23,6 @@ let
   '';
 in
 {
-  # Kiwi Ears AD1 Pro (31b2:0113). Boot'ta takılıysa powertop autosuspend'i geri yazar; sorun
-  # olursa power.nix'teki power-tunables-restore listesine ekle.
+  # Kiwi Ears AD1 Pro (31b2:0113). power.nix'in genel USB "auto" kuralından sonra eşleşir (mkBefore).
   services.udev.extraRules = dacRules "31b2" "0113";
 }

@@ -1,8 +1,14 @@
 # OpenRGB yalnız paket: services.hardware.openrgb SDK sunucusu boşta döner.
 # Dahili klavye (0414:8104) Aorus satıcı protokolünü (0xFF01) konuşur; postPatch PID'i detector'e ekler.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
+  # Kor Merkezi → Aydınlatma → Fare (renk + kip). Boşluklu kip adı tırnaklanır ("Spectrum Cycle").
+  mouse = (import ../../../lib/kor { inherit lib; }).v.rgb.mouse;
+  mouseMode = if lib.hasInfix " " mouse.mode then "'${mouse.mode}'" else mouse.mode;
+  mouseColor = lib.optionalString (lib.elem mouse.mode [ "Custom" "Breathing" ])
+    " -c ${lib.toUpper (lib.removePrefix "#" mouse.color)}";
+
   # Bu ''…'' bloğunun içi script metni: her düzeltme OpenRGB'yi yeniden derletir.
   openrgb-aero = pkgs.openrgb.overrideAttrs (eski: {
     postPatch = (eski.postPatch or "") + ''
@@ -28,7 +34,7 @@ in
     partOf = [ "graphical-session.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${openrgb-aero}/bin/openrgb --noautoconnect -d 'Glorious Model I' -m Custom -c FF7800";
+      ExecStart = "${openrgb-aero}/bin/openrgb --noautoconnect -d 'Glorious Model I' -m ${mouseMode}${mouseColor}";
     };
   };
 

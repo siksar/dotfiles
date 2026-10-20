@@ -1,18 +1,22 @@
-{ ... }:
+{ lib, ... }:
 
+let
+  # Kor Merkezi → Nix ve sistem → Önyükleme.
+  inherit ((import ../../lib/kor { inherit lib; }).v) boot;
+in
 {
   boot.loader.systemd-boot.enable = false;
   boot.loader.efi.canTouchEfiVariables = true;
 
   boot.loader.limine = {
     enable         = true;
-    maxGenerations = 10;
+    maxGenerations = boot.generations;
 
     # Ayrı UEFI entry; systemd-boot ESP'de yedek olarak kalır (F12 → Linux Boot Manager).
     efiInstallAsRemovable = false;
 
     extraConfig = ''
-      timeout: 3
+      timeout: ${toString boot.timeout}
       interface_resolution: 2560x1600
       resolution: 2560x1600
       term_font_scale: 2x2

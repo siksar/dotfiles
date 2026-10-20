@@ -1,5 +1,8 @@
-{ config, lib, pkgs, ... }:
+{ lib, pkgs, ... }:
 
+let
+  korPower = (import ../../lib/kor { inherit lib; }).v.power;
+in
 {
   services.power-profiles-daemon.enable = true;
 
@@ -51,8 +54,6 @@
     options snd_hda_intel power_save=1 power_save_controller=Y
   '';
 
-  # powertop --auto-tune dirty_writeback'i ezer (sysctl'den sonra koşar) → değeri aşağıdaki
-  # power-tunables-restore da yazar; değiştirirsen ikisini birden.
   boot.kernel.sysctl = {
     "vm.dirty_writeback_centisecs" = 6000;
     "vm.dirty_expire_centisecs"   = 6000;
@@ -61,64 +62,34 @@
   # commit=60: jbd2 her 5 s NVMe'yi uyandırıyordu. lazytime + noatime.
   fileSystems."/".options = [ "noatime" "lazytime" "commit=60" ];
 
-  powerManagement.powertop.enable = true;
+  # powertop --auto-tune YOK: açılışın kritik yolunda 3.9 s koşuyor, sysctl/udev'den sonra gelip
+  # writeback'i, girdi istisnalarını ve WiFi PS'i eziyordu (geri yazan ayrı servis gerekiyordu).
+  # Bu makinede fiilen yaptığı iş PCI/USB runtime PM = auto ve WoL kapalı; aynısı udev'de, tek geçişte.
+  # mkBefore: genel "auto" 99-local.rules'un başında → aynı olayda sonra gelen cihaz istisnaları
+  # (girdi burada, DAC usb-dac.nix'te) "on" ile ezer. /proc/acpi/wakeup TOGGLE'dır, kullanma.
+  services.udev.extraRules = lib.mkMerge [
+    (lib.mkBefore ''
+      ACTION=="add", SUBSYSTEM=="pci", TEST=="power/control", ATTR{power/control}="auto"
+      ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", TEST=="power/control", ATTR{power/control}="auto"
+      ACTION=="add", SUBSYSTEM=="net", KERNEL=="eno1", RUN+="${pkgs.ethtool}/bin/ethtool -s eno1 wol d"
+    '')
+    ''
+      # power/control="on"      : autosuspend kapalı (dahili klavye askıda tuş gecikmesi yapıyordu)
+      # power/wakeup="disabled" : uykudayken sistemi uyandıramasın
+      ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0414", ATTR{idProduct}=="8104", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
+      ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="258a", ATTR{idProduct}=="0049", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
+      ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22d4", ATTR{idProduct}=="1503", ATTR{power/control}="on"
+    ''
+  ];
 
-  # Girdi cihazları autosuspend'den muaf: powertop dahili klavyeyi askıya alıyordu (tuş gecikmesi).
-  # Boot'ta powertop sonra koştuğu için power-tunables-restore şart. /proc/acpi/wakeup TOGGLE'dır, kullanma.
-  services.udev.extraRules = ''
-    # power/control="on"      : autosuspend kapalı (yukarıdaki girdi-gecikmesi gerekçesi)
-    # power/wakeup="disabled" : uykudayken sistemi uyandıramasın (yukarıdaki politika)
-    ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0414", ATTR{idProduct}=="8104", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
-    ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="258a", ATTR{idProduct}=="0049", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
-    ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22d4", ATTR{idProduct}=="1503", ATTR{power/control}="on"
-  '';
-
-  # After=powertop.service; graphical.target (multi-user → sıralama döngüsü).
-  systemd.services.power-tunables-restore = {
-    description = "powertop --auto-tune'un ezdiği ayarları geri yaz";
-    wantedBy = [ "graphical.target" ];
-    after    = [ "powertop.service" ];
-    wants    = [ "powertop.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "power-tunables-restore" ''
-        # 1) writeback gecikmesi — boot.kernel.sysctl'deki değerle EŞ tutulmalı
-        echo 6000 > /proc/sys/vm/dirty_writeback_centisecs
-
-        # 2) girdi cihazları: autosuspend kapalı; iki klavyede uyandırma kapalı (powertop ezebilir diye burada da).
-        for D in /sys/bus/usb/devices/*/; do
-          V=$(cat "$D/idVendor" 2>/dev/null) || continue
-          P=$(cat "$D/idProduct" 2>/dev/null) || continue
-          case "$V:$P" in
-            0414:8104|258a:0049|22d4:1503)
-              echo on > "$D/power/control" 2>/dev/null || true
-              ;;
-          esac
-          case "$V:$P" in
-            0414:8104|258a:0049)
-              echo disabled > "$D/power/wakeup" 2>/dev/null || true
-              ;;
-          esac
-        done
-      '';
-    };
-  };
-
-  # resumeDevice olmadan systemd-stage-1 resume= eklemez. Hibernate nohibernate ile kapalı.
-  boot.resumeDevice = (builtins.head config.swapDevices).device;
-
-  # Hibernate KAPALI: freeze amdgpu TTM'yi bozuyor → oyunda tam kilitlenme.
-
-  systemd.sleep.settings.Sleep = {
-    HibernateDelaySec  = "25min";
-    HibernateOnACPower = true;
-  };
+  # Hibernate KAPALI (nohibernate): freeze amdgpu TTM'yi bozuyor → oyunda tam kilitlenme.
+  # Geri açılırsa: boot.resumeDevice = (builtins.head config.swapDevices).device; gerekir.
 
   # Kapak / suspend tuşu düz s2idle (mem_sleep'te deep yok).
   services.logind.settings.Login = {
-    HandleLidSwitch              = "suspend";
-    HandleLidSwitchExternalPower = "suspend";
+    # Kor Merkezi → Güç ve gece → Kapak (suspend | lock | ignore).
+    HandleLidSwitch              = korPower.lid;
+    HandleLidSwitchExternalPower = korPower.lidAC;
     HandleSuspendKey             = "suspend";
   };
 }

@@ -1,9 +1,12 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 # Klavye aydınlatması — HID LampArray (0x59), tek bölge RGB. WMBD 0xF6 ışığı sürmüyor.
 
 let
   kbd-rgb = pkgs.callPackage ./package.nix { };
+  # Kor Merkezi → Aydınlatma → Klavye: durum dosyası yoksa ilk renk (turuncu ön ayarı = #ff7800).
+  kbdColor = (import ../../../../lib/kor { inherit lib; }).v.rgb.kbd.color;
+  kbdFallback = if kbdColor == "#ff7800" then "orange" else lib.removePrefix "#" kbdColor;
 
   kbd-anim = pkgs.writeShellScriptBin "kbd-anim" ''
     set -eu
@@ -43,7 +46,7 @@ in
     partOf = [ "graphical-session.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${kbd-rgb}/bin/kbd-rgb restore orange";
+      ExecStart = "${kbd-rgb}/bin/kbd-rgb restore ${kbdFallback}";
       RemainAfterExit = true;
     };
   };

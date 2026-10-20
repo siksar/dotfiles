@@ -1,5 +1,9 @@
-{ ... }:
+{ lib, ... }:
 
+let
+  # Kor Merkezi → Nix ve sistem → Temizlik.
+  inherit ((import ../lib/kor { inherit lib; }).v.nix) gc optimise;
+in
 {
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
@@ -14,12 +18,11 @@
     download-buffer-size = 256 * 1024 * 1024;
 
     warn-dirty = false;
-
-    auto-optimise-store = true;
   };
 
+  # Hardlink tekilleştirme yalnız haftalık: auto-optimise-store her derlemeyi senkron yavaşlatır.
   nix.optimise = {
-    automatic = true;
+    automatic = optimise;
     dates = [ "weekly" ];
   };
 
@@ -27,8 +30,8 @@
 
   programs.nh = {
     enable = true;
-    clean.enable = true;
-    clean.extraArgs = "--keep-since 4d --keep 3";
+    clean.enable = gc.enable;
+    clean.extraArgs = "--keep-since ${gc.keepSince} --keep ${toString gc.keep}";
     flake = "/home/zixar/nixos-zixar";
   };
 

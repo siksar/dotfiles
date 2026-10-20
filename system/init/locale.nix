@@ -1,7 +1,8 @@
-{ ... }:
+{ lib, ... }:
 
 {
-  time.timeZone = "Europe/Istanbul";
+  # Kor Merkezi → Nix ve sistem → Bölge.
+  time.timeZone = (import ../../lib/kor { inherit lib; }).v.system.timezone;
 
   i18n.defaultLocale = "en_US.UTF-8";
 
