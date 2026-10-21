@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# verify-context.sh — ağacı ÇALIŞTIRARAK sınar: iki eval + statix + deadnix.
+# verify-context.sh — ağacı ÇALIŞTIRARAK sınar: iki eval + statix + deadnix + korctl doctor/tests.
 # Metin/grep tabanlı denetim bilerek yok: yalnız eval'in çürütemediği bulgu gerçektir.
 # Çıkış: 0 = hepsi geçti, 1 = en az bir kontrol düştü.
 
@@ -73,6 +73,40 @@ if [ $? -eq 0 ]; then
 else
     bad "yeni ölü kod bulgusu (izinli dosya hariç):"
     printf '%s\n' "$dn_out" | sed 's/^/       /' | head -30
+fi
+
+############################
+# 4b. Kor Merkezi — korctl doctor (yan etkisiz) + birim testleri
+############################
+# doctor: şema varsayılanları katı kuraldan geçiyor mu, settings.json'da reddedilen ya da
+# şemada olmayan anahtar var mı. KOR_DRY=1 + geçici state/config: canlı katmana dokunmaz.
+# tests/: korctl check/normalize/to_lua/lua_str, lib/kor ↔ korctl eşliği (nix-instantiate),
+# clipd soket + budama. Hepsi < 1 sn; ağ ya da derleme yok.
+head_ "Kor Merkezi (korctl doctor + tests/)"
+
+if ! command -v python3 >/dev/null 2>&1; then
+    bad "python3 yok — korctl doctor ve testler koşamadı"
+else
+    kor_tmp=$(mktemp -d)
+    doc_out=$(KOR_DRY=1 KOR_REPO="$FLAKE" KOR_STATE="$kor_tmp/state" KOR_CONFIG="$kor_tmp/config" \
+              KOR_KITTY_LIVE="$kor_tmp/kitty.conf" \
+              python3 -I "$FLAKE/home/apps/kor-center/korctl.py" doctor 2>&1)
+    if printf '%s' "$doc_out" | python3 -I -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") is True else 1)' 2>/dev/null; then
+        ok "korctl doctor temiz"
+    else
+        bad "korctl doctor düştü:"
+        printf '%s\n' "$doc_out" | sed 's/^/       /' | head -20
+    fi
+    rm -rf "$kor_tmp"
+
+    # -B: test sırasında __pycache__ yazılmasın (ağaç kirlenmesin).
+    test_out=$(python3 -B -m unittest discover -s "$FLAKE/tests" -t "$FLAKE/tests" 2>&1)
+    if [ $? -eq 0 ]; then
+        ok "tests/ geçti ($(printf '%s\n' "$test_out" | grep -oE '^Ran [0-9]+ tests?' | head -1))"
+    else
+        bad "tests/ düştü:"
+        printf '%s\n' "$test_out" | sed 's/^/       /' | tail -30
+    fi
 fi
 
 ############################
