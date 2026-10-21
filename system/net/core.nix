@@ -68,7 +68,13 @@ in
     RoamThreshold     = -78;
     RoamThreshold5G   = -80;
     RoamRetryInterval = 300;
+    # MAC her SSID için ayrı ama kalıcı (2.4/5 GHz aynı SSID → aynı MAC, dolaşma bozulmaz).
+    # Modemde MAC filtresi/DHCP rezervasyonu varsa bu cihaz yeni MAC görür.
+    AddressRandomization = "network";
   };
+
+  # Reddedilen bağlantılar journal'a düşer; NixOS varsayılanı da true, açıkça yazıldı.
+  networking.firewall.logRefusedConnections = true;
 
   # iwd ↔ rtw89 açılış yarışı: iwd wlan0 kaydolmadan phy0'ı görürse arayüzü kendisi yaratıp düşüyor.
   systemd.services.iwd = {

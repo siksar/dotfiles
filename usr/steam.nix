@@ -1,6 +1,19 @@
 { pkgs, inputs, ... }:
 
 {
+  networking.firewall.interfaces =
+    let
+      lan = {
+        allowedTCPPortRanges = [ { from = 27036; to = 27037; } ];
+        allowedTCPPorts = [ 27040 ];
+        allowedUDPPortRanges = [ { from = 27031; to = 27036; } ];
+      };
+    in
+    {
+      eno1 = lan;
+      wlan0 = lan;
+    };
+
   programs.steam = {
     enable = true;
     # Proton: proton-ge-bin varsayılan; proton-cachyos inatçı DX12 oyunları için.
@@ -10,8 +23,10 @@
     ];
     protontricks.enable = true;
     # Remote Play (Steam Link / telefon) ve LAN'da oyun aktarımı (başka PC'den indirme yerine kopya).
-    remotePlay.openFirewall = true;
-    localNetworkGameTransfers.openFirewall = true;
+    # openFirewall tüm arayüzleri açardı; yukarıda yalnız eno1/wlan0'a aynı portlar elle açılır
+    # (Remote Play TCP 27036-27037 + UDP 27031-27036, LAN aktarımı TCP 27040).
+    remotePlay.openFirewall = false;
+    localNetworkGameTransfers.openFirewall = false;
     # gamerun'ı pressure-vessel kum havuzuna koyar (/usr/bin/gamerun).
     extraPackages = [ (import ../lib/gamerun.nix { inherit pkgs; }) ];
 

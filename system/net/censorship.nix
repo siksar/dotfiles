@@ -66,10 +66,39 @@ in
       ExecStop = "${pkgs.coreutils}/bin/kill $MAINPID";
       Restart = "on-failure";
       RestartSec = "3";
-      CapabilityBoundingSet = [ "CAP_NET_ADMIN" "CAP_NET_RAW" "CAP_SYS_NICE" ];
-      AmbientCapabilities = [ "CAP_NET_ADMIN" "CAP_NET_RAW" "CAP_SYS_NICE" ];
+      # CAP_SYS_NICE çıkarıldı: nfqws ikilisinde sched_*/setpriority çağrısı yok (nm -D, zapret 72.13);
+      # SO_PRIORITY için CAP_NET_ADMIN yeter. Kırarsa NRestarts/journal'da görünür.
+      CapabilityBoundingSet = [ "CAP_NET_ADMIN" "CAP_NET_RAW" ];
+      AmbientCapabilities = [ "CAP_NET_ADMIN" "CAP_NET_RAW" ];
       RuntimeDirectory = "zapret";
       RuntimeDirectoryMode = "0755";
+
+      # Sertleştirme (önce: systemd-analyze security zapret = 7.5 EXPOSED). nfqws yalnız netlink
+      # (NFQUEUE) + raw soket ile paket enjekte eder, dosya yazmaz, alt süreç açmaz.
+      # nfqws setuid/setgid/initgroups (yalnız --user ile) ve fork (yalnız --daemon ile) kullanır;
+      # ikisi de kullanılmıyor, @system-service zaten kapsar.
+      # SystemCallFilter kırarsa NRestarts artar; paketler `queue flags bypass` ile akmaya devam
+      # eder, yalnız desync kaybolur → sağlığı `systemctl show zapret -p NRestarts` ile ölç.
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      PrivateDevices = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectKernelLogs = true;
+      ProtectControlGroups = true;
+      ProtectClock = true;
+      ProtectHostname = true;
+      RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_NETLINK" ];
+      RestrictNamespaces = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      LockPersonality = true;
+      MemoryDenyWriteExecute = true;
+      SystemCallArchitectures = "native";
+      SystemCallFilter = [ "@system-service" ];
+      UMask = "0077";
     };
   };
 
