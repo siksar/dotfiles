@@ -22,6 +22,7 @@
     zen-browser = {
       url = "github:0xc000022070/zen-browser-flake";
       inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
     };
 
     # Helium: nixpkgs'te yok; upstream'de binary cache yok → follows güvenli.
@@ -43,6 +44,9 @@
       url = "github:aethctl/Ryoku-on-NixOS";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.ryokuPackagesNixpkgs.follows = "nixpkgs";
+      # hermesAgent kendi nixpkgs'iyle sistem closure'una ikinci bir glibc (2.42) ve ~3,3 GiB
+      # kopya paket getiriyordu (değerlendirme/01); aynı pin'e bağlanır.
+      inputs.hermesAgent.inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # niri cam efekti (kırılma/kenar ışığı/saçılma, hyprglass karşılığı): yalnız kaynak
