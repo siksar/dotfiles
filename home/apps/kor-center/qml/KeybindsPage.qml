@@ -1,6 +1,7 @@
 // Kısayollar: Hyprland'in tüm bağları (açıklamalı, aranır), tek tıkla kapat/aç; özel kısayol
 // ekle/düzenle. Değişiklikler binds.custom / binds.disabled'a yazılır, hyprctl reload ile canlı.
 import QtQuick
+import "Fold.js" as Fold
 
 Item {
     id: kp
@@ -21,7 +22,7 @@ Item {
 
     readonly property var custom: Backend.value("binds.custom") || []
     readonly property var disabled: Backend.value("binds.disabled") || []
-    function fold(s) { return String(s || "").toLowerCase().replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c"); }
+    function fold(s) { return Fold.fold(s); }
     readonly property var shown: {
         var q = kp.fold(kp.q.trim());
         var list = kp.binds.filter(function (b) { return !b.custom; });

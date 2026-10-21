@@ -1,6 +1,7 @@
 // Kenar çubuğu: marka, arama (tüm alanlarda), sayfalar, altta durum.
 import QtQuick
 import "Env.js" as Env
+import "Fold.js" as Fold
 
 Rectangle {
     id: sb
@@ -44,9 +45,7 @@ Rectangle {
     }
     function focusSearch() { search.input.forceActiveFocus(); search.input.selectAll(); }
     property string query: ""
-    function fold(s) {
-        return String(s || "").toLowerCase().replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c").replace(/İ/g, "i");
-    }
+    function fold(s) { return Fold.fold(s); }
     readonly property var results: {
         var q = sb.fold(sb.query.trim());
         if (q.length < 2) return [];
