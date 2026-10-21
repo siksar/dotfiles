@@ -12,7 +12,9 @@ in
     enable         = true;
     maxGenerations = boot.generations;
 
-    # Ayrı UEFI entry; systemd-boot ESP'de yedek olarak kalır (F12 → Linux Boot Manager).
+    # Ayrı UEFI entry (BootOrder'da Limine ilk). ESP'deki eski systemd-boot girdisi (F12 → Linux
+    # Boot Manager) DONMUŞ: enable=false olduğundan güncellenmez, gerçek yedek değildir;
+    # geri dönüş yolu Limine menüsündeki önceki nesillerdir (README "Geri alma").
     efiInstallAsRemovable = false;
 
     # Önyükleme sertleştirmesi (enableEditor varsayılanı false: init=/bin/sh ile root alınamaz).

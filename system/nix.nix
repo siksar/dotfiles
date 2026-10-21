@@ -8,8 +8,18 @@ in
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
 
-    # trusted: flake nixConfig önbellekleri (extra-substituters) için şart.
-    trusted-users = [ "root" "@wheel" ];
+    # trusted-users'ta @wheel YOK (21 Eki 2026): trusted kullanıcı daemon'a imzasız yol ve
+    # keyfi substituter verebilir = parolasız root eşdeğeri. Eski gerekçe ("flake nixConfig
+    # önbellekleri için şart") geçersizdi: accept-flake-config=false, flake.nix'te nixConfig
+    # yok, önbellekler sistem düzeyinde (aşağıda). nh os build/switch sudo ile root'ta
+    # çalışır; kullanıcı olarak nix build/eval güvenilmez kullanıcıyla da çalışır.
+    trusted-users = [ "root" ];
+
+    # Proton-CachyOS ikilileri (chaotic/nyx; usr/steam.nix, usr/dlss5.nix). Önbellek hash'leri
+    # nyx'in kendi nixpkgs pin'ine bağlı, bu yüzden flake'te follows YOK. cache.nixos.org
+    # NixOS varsayılanından gelir; burada yalnız eklenir.
+    extra-substituters = [ "https://nyx-cache.chaotic.cx/" ];
+    extra-trusted-public-keys = [ "nyx-cache.chaotic.cx:dJxTrgMC3V3cFfyIiBQDQorG6k1LsqurH/srpMSq7qk=" ];
 
     # Üçüncü taraf önbellek düşerse switch takılmasın: 5 s'de vazgeç, fallback.
     connect-timeout = 5;
@@ -17,7 +27,8 @@ in
 
     download-buffer-size = 256 * 1024 * 1024;
 
-    warn-dirty = false;
+    # warn-dirty bilerek varsayılan (açık): kirli ağaçtan switch'te "Git tree is dirty"
+    # görünür; system.configurationRevision (flake.nix) de dirtyRev'i kaydeder.
   };
 
   # Hardlink tekilleştirme yalnız haftalık: auto-optimise-store her derlemeyi senkron yavaşlatır.

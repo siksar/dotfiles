@@ -22,6 +22,7 @@
     zen-browser = {
       url = "github:0xc000022070/zen-browser-flake";
       inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
     };
 
     # Helium: nixpkgs'te yok; upstream'de binary cache yok → follows güvenli.
@@ -43,6 +44,11 @@
       url = "github:aethctl/Ryoku-on-NixOS";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.ryokuPackagesNixpkgs.follows = "nixpkgs";
+      # hermesAgent.inputs.nixpkgs.follows = "nixpkgs" DENENDİ ve bırakıldı (21 Eki 2026):
+      # ikinci glibc 2.42 + ~3,3 GiB kopya paket gidiyor (drv closure'unda yalnız 2.44 kalıyor)
+      # AMA hermes upstream önbellek isabetini kaybeder: nix build --dry-run 28 → 1277 drv
+      # (nodejs-26 + uv2nix Python wheel'leri + ~700 npm tgz) yerel derleme çıkarıyor.
+      # Ryoku'nun kendi test ettiği pin kalır; derleme maliyetini kabul edersen satırı aç.
     };
 
     # niri cam efekti (kırılma/kenar ışığı/saçılma, hyprglass karşılığı): yalnız kaynak
@@ -63,7 +69,7 @@
     };
   };
 
-  outputs = inputs @ { nixpkgs, home-manager, stylix, ... }:
+  outputs = inputs @ { self, nixpkgs, home-manager, stylix, ... }:
     let
       system = "x86_64-linux";
       nixpkgsConfig = {
@@ -75,6 +81,9 @@
         specialArgs = { inherit inputs; };
         modules = [
           { nixpkgs.config = nixpkgsConfig; }
+          # Çalışan sistem hangi commit'ten: `nixos-version --configuration-revision`.
+          # Kirli ağaçta self.dirtyRev (<rev>-dirty) → commit edilmemiş switch'ler izlenir.
+          { system.configurationRevision = self.rev or self.dirtyRev or "unknown"; }
           ./configuration.nix
           stylix.nixosModules.stylix
           home-manager.nixosModules.home-manager

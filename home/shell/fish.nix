@@ -7,7 +7,9 @@
     shellAbbrs = {
       nb = "nh os switch";
       # hms (nh home switch) YOK: standalone HM yolu kaldırıldı, bkz. flake.nix.
-      ngc = "nh clean all";
+      # --keep verilmezse nh yalnız 1 nesil bırakır (Limine geri alma menüsü boşalır);
+      # system/nix.nix nh-clean.timer politikasıyla (keep 3 / 4 gün) uyumlu.
+      ngc = "nh clean all --keep 3 --keep-since 4d";
       nsh = "nix shell nixpkgs#";
       nfu = "nix flake update";
 
@@ -21,17 +23,17 @@
       gp = "git pull";
 
       zz = "yazi";
-      open = "nautilus .";
+      # fish'in yerleşik `open` (xdg-open) işlevini gölgelemesin: ad `fm`.
+      fm = "nautilus .";
       c = "nvim .";
       # `rip` streamrip binary'siyle çakışıyordu (abbr önce genişler).
       ytmp3 = "yt-dlp -x --audio-format mp3";
-      t = "topgrade";
     };
 
     shellAliases = {
       cat = "bat";
-      find = "fd";
-      grep = "rg";
+      # grep/find GÖLGELENMİYOR: rg'de `grep -r` "replace" demek (sessizce yanlış çıktı),
+      # fd'de `find -name` hata verir. rg/fd kendi adlarıyla kullanılır.
       # cores.nix Zen5c maskesini bilinçli deler.
       aia = "taskset -c 0-15";
     };
