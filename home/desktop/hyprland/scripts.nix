@@ -236,7 +236,8 @@ in
     in
     pkgs.writers.writePython3Bin "claude-voice"
       {
-        libraries = [ pkgs.python3Packages.websocket-client ];
+        # websocket-client yok: CDP artık --remote-debugging-pipe (voice.py yalnız stdlib).
+        libraries = [ ];
         flakeIgnore = [ "E501" ];
       }
       (builtins.replaceStrings [ "@chromium@" "@extension@" "@session_js@" ]
