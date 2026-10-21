@@ -2,11 +2,13 @@
 { lib, pkgs, ... }:
 
 let
+  # Store yolu (PATH'e güvenme): PATH'teki başka bir gamerun sarmalayıcıyı bozmasın.
+  gamerun = "${import ../../lib/gamerun.nix { inherit pkgs; }}/bin/gamerun";
   # mc-run: __GL_THREADED_OPTIMIZATIONS=0 Sodium+NVIDIA FPS düzeltmesi; başka GL
   # oyunlarında ters etki → yalnız MC'ye scope'lu, gamerun'a koyma.
   mc-run = pkgs.writeShellScriptBin "mc-run" ''
     export __GL_THREADED_OPTIMIZATIONS="''${__GL_THREADED_OPTIMIZATIONS:-0}"
-    exec gamerun "$@"
+    exec ${gamerun} "$@"
   '';
 in
 {

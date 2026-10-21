@@ -1,4 +1,4 @@
-# gamerun PATH'te: mc-run ve emu-run buna dayanır. Seçenekleri lib/gamerun.nix başında;
+# gamerun PATH'te (elle/Heroic için); mc-run ve emu-run store yoluyla çağırır. Seçenekleri lib/gamerun.nix başında;
 # oyun başına kalıcı ayar: ~/.config/gamerun/<SteamAppId>.env (KEY=değer satırları).
 # Heroic (Epic/GOG/Amazon): oyun ayarı → "Wrapper command" = gamerun; Proton olarak
 # Steam'in compatibilitytools.d'deki GE/CachyOS seçilebilir.
@@ -39,7 +39,9 @@
     #   %10'u 165 Hz aralığından kısa) · dyn:6 hedef 158 → 158 ama sd 1,09 %1 76, %33'ü 165 Hz üstü.
     # Her çarpan adımı gerçek kareden yalnız 2–3 FPS alıyor; kullanıcı gecikme fark etmedi. 4x: ağır
     # sahnede 136, hafif sahnede gerçek ~40 → ~160 ile panel içinde kalıyor; 5x hafifte 165'i aşar.
-    # Elle deneme: ~/.config/gamerun/2215430.local.env (GR_MFG=…) bu dosyayı ezer.
+    # Elle deneme: ~/.config/gamerun/2215430.local.env (GR_MFG=…) bu dosyayı ezer. Unutulmasın: 21 Eki
+    # 2026'da buradaki eski bir local.env (GR_MFG=6, "OptiScaler NR açıkken" denemesi; NR kurulumu artık
+    # yok, DLSS 5 kapalı) sessizce 4x'i eziyordu → .bak yapıldı. Kalıcı karar yalnız bu dosyada.
     # 18 Eki 2026, aynı kayıt noktası, tam ekran, MangoHud (sunulan kare / gerçek kare):
     #   Quality: FG yok 45 · 2x 76/38 · 4x 120/30 (270–300 sıçramalı) · 6x 154/26 · dinamik 162/27
     #   Performance (sr_mode=0, 1280x800): FG yok 54 · 2x 85/42 (frametime sd 0,2 ms)

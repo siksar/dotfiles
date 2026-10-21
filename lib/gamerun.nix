@@ -94,7 +94,8 @@ pkgs.writeShellScriptBin "gamerun" ''
   # yolu (mfgctl opti install). Proton-CachyOS DRS'yi setdefault'la koyduğu için override bayrakları da
   # burada. DXVK_NVAPI_DRS_SETTINGS elle verilmişse hiçbirine dokunulmaz.
   # 18 Eki 2026 Tsushima (85 W GPU): 2x 85/42 sunulan/gerçek; 4x 120/30 → çarpan arttıkça gerçek kare
-  # düşüyor, his ağırlaşıyor. 5060 Laptop'ta tatlı nokta 2x–3x ya da dyn:3.
+  # düşüyor, his ağırlaşıyor. Aynı gece pencere kipi Performance'ta 4x 132/33 (%1 112) ile en iyi denge
+  # çıktı (home/apps/games.nix: Tsushima GR_MFG=4); 2x–3x ve dyn:3 daha düşük gecikme isteyen oyunlar için.
   if [ -z "''${DXVK_NVAPI_DRS_SETTINGS:-}" ] && [ "$PROTON_DLSS_UPGRADE" != "0" ]; then
     GR_DRS="ngx_dlss_sr_override=on,ngx_dlss_rr_override=on,ngx_dlss_fg_override=on"
     GR_DRS="$GR_DRS,ngx_dlss_sr_override_render_preset_selection=render_preset_''${GR_DLSS_PRESET:-latest}"
