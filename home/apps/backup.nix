@@ -53,7 +53,9 @@ let
 
   # Yedek başarıyla bitince damga; sağlık kontrolü damganın yaşına bakar.
   markOk = pkgs.writeShellScript "restic-gdrive-mark-ok" ''
-    mkdir -p "${stateDir}" && touch "${stamp}"
+    # Tam yol: HM restic birimi Environment=PATH'i yalnız openssh'e indiriyor; çıplak mkdir/touch
+    # bulunamaz, başarılı yedek "failed" + OnFailure bildirimi olur, damga hiç yazılmazdı.
+    ${pkgs.coreutils}/bin/mkdir -p "${stateDir}" && ${pkgs.coreutils}/bin/touch "${stamp}"
   '';
 
   onFail = pkgs.writeShellApplication {
