@@ -9,6 +9,10 @@ Hedef (TARGET): Steam AppID, oyun klasörü ya da .exe yolu.
       Varsayılan: yalnız sürüm --min'in altındaysa (MFG Streamline 2.7 ile geldi; dinamik MFG 2.11).
       Steam doğrulaması/güncellemesi eskisini geri koyar → gamerun her açılışta yeniden bakar.
   mfgctl sl-restore TARGET
+  Anti-cheat kapısı: oyun dizininde EasyAntiCheat / BattlEye / Vanguard / XIGNCODE / GameGuard /
+      PunkBuster / Ricochet vb. imzası varsa sl-upgrade ve opti install REDDEDİLİR (DLL değiştirmek
+      ban sebebi olabilir). Yalnız elle, açık bayrakla geçilir: --allow-anticheat. gamerun'ın
+      otomatik sl-upgrade'i bayrağı ASLA vermez. Sürümü okunamayan sl.interposer.dll de yükseltilmez.
   mfgctl opti install TARGET [--fg 2..6|dyn] [--input auto|upscaler|fsrfg|dlssg] [--exe-dir DIR]
       OptiScaler fork'unu (FGOutput=dlssg) exe'nin yanına dxgi.dll olarak kurar; FG çıkışı NVIDIA'nın
       kendi DLSS-G'si (Streamline SDK'dan OptiScaler/streamline/). Oyunda temporal upscaler (DLSS /
@@ -41,6 +45,14 @@ OPTI_MARK = ".mfg-optiscaler.json"
 OPTI_SL = ["sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll", "nvngx_dlssg.dll"]
 JUNK_EXE = re.compile(r"unins|crash|redist|setup|vc_?redist|dxsetup|easyanticheat|start_protected|"
                       r"launcher|prereq|ue4prereq|dotnet|cefprocess|helper|report", re.I)
+
+# Anti-cheat imzaları. Dizin adı (küçük harf) tam eşleşir; dosya adı kalıba uyar.
+# EOSSDK bilerek yok: Epic Online Services çevrimiçi/overlay için de kullanılır, tek başına AC değildir.
+AC_DIRS = {"easyanticheat", "easyanticheat_eos", "battleye", "vgk", "vanguard", "xigncode", "xigncode3",
+           "gameguard", "nprotect", "punkbuster", "eaanticheat", "anticheat", "equ8", "ricochet"}
+AC_FILE = re.compile(r"^(easyanticheat.*\.(exe|dll|sys)|start_protected_game\.exe|beservice.*\.exe|"
+                     r"beclient.*\.dll|battleye.*\.(exe|dll)|vgc\.exe|vgk\.sys|xigncode.*|gameguard.*|"
+                     r"npggnt.*|pnkbstr[ab]\.exe|eaanticheat.*|equ8_.*|ricochet.*|atvi-anticheat.*)$", re.I)
 
 
 def say(*a):
@@ -109,6 +121,43 @@ def walk(root, depth=6):
         yield Path(dp), fns
 
 
+def anticheat_hits(root):
+    """Oyun kökünde anti-cheat izleri: dizin/dosya imzası + Steam appmanifest metni.
+    walk() yedek ve OptiScaler dizinlerini atlar (kendi eklediklerimiz iz sayılmaz)."""
+    hits = []
+    base = Path(root)
+    for dp, fns in walk(base):
+        for d in os.listdir(dp):
+            if d.lower() in AC_DIRS and (dp / d).is_dir():
+                hits.append(str((dp / d).relative_to(base)))
+        for f in fns:
+            if AC_FILE.match(f):
+                hits.append(str((dp / f).relative_to(base)))
+    if base.parent.name == "common":
+        for a in base.parent.parent.glob("appmanifest_*.acf"):
+            t = a.read_text(errors="ignore")
+            m = re.search(r'"installdir"\s+"([^"]+)"', t)
+            if m and m.group(1) == base.name:
+                for k in ("EasyAntiCheat", "BattlEye", "Vanguard"):
+                    if k.lower() in t.lower():
+                        hits.append(f"{a.name}: {k}")
+    return hits[:8]
+
+
+def ac_gate(root, allow):
+    """Anti-cheat izi varsa durdur (allow=True ise yalnız uyar). Dönüş: True = devam."""
+    hits = anticheat_hits(root)
+    if not hits:
+        return True
+    say(f"{root.name}: anti-cheat izi: {', '.join(hits)}")
+    if allow:
+        say("UYARI: --allow-anticheat verildi — DLL değişikliği ban riski taşır, sorumluluk sende")
+        return True
+    say("REDDEDİLDİ: korumalı oyunda sl.*.dll / dxgi.dll değişikliği ban sebebi olabilir "
+        "(zorlamak için elle --allow-anticheat)")
+    return False
+
+
 def main_exe_dir(root):
     """OptiScaler'ın gideceği klasör: asıl oyun exe'sinin yanı (UE: *-Shipping.exe)."""
     exes = []
@@ -163,15 +212,23 @@ def sl_dirs(root):
     return sorted({dp for dp, fns in walk(root) if "sl.interposer.dll" in [f.lower() for f in fns]})
 
 
-def sl_upgrade(target, minv="2.7", force=False):
+def sl_upgrade(target, minv="2.7", force=False, allow_ac=False):
     root = game_root(resolve(target))
     new = pe_version(STREAMLINE / "sl.interposer.dll")
     dirs = sl_dirs(root)
     if not dirs:
         say(f"{root.name}: Streamline yok (oyun DLSS-FG kullanmıyor) — opti install yolu")
         return 0
+    if not ac_gate(root, allow_ac):
+        return 3
+    rc = 0
     for d in dirs:
         cur = pe_version(d / "sl.interposer.dll")
+        if cur is None:
+            # Sürüm okunamadı: --min denetimi yapılamaz, koşulsuz yükseltme + "?" adlı yedek olurdu → dokunma.
+            say(f"{d.relative_to(root.parent)}: sl.interposer.dll sürümü okunamadı — yükseltme REDDEDİLDİ")
+            rc = 1
+            continue
         if cur and cur >= new:
             say(f"{d.relative_to(root.parent)}: Streamline {vstr(cur)} ≥ {vstr(new)}, dokunulmadı")
             continue
@@ -195,7 +252,7 @@ def sl_upgrade(target, minv="2.7", force=False):
                 copy(STREAMLINE / f, d / names.get(f, f))
         (d / SL_STATE).write_text(json.dumps({"from": vstr(cur), "to": vstr(new), "added": added}))
         say(f"{d.relative_to(root.parent)}: Streamline {vstr(cur)} → {vstr(new)} (yedek: {SL_BACKUP}/{vstr(cur)})")
-    return 0
+    return rc
 
 
 def sl_restore(target):
@@ -256,8 +313,10 @@ def find_opti(root):
 NR_DLL = Path.home() / ".local/share/dlssnr/binaries/nvngx_dlssnr.dll"
 
 
-def opti_install(target, fg="2", inp="auto", exe_dir=None, target_fps=None, nr=None):
+def opti_install(target, fg="2", inp="auto", exe_dir=None, target_fps=None, nr=None, allow_ac=False):
     root = game_root(resolve(target))
+    if not ac_gate(root, allow_ac):
+        return 3
     e = Path(exe_dir).resolve() if exe_dir else main_exe_dir(root)
     old = find_opti(root)
     if old and old != e:
@@ -419,20 +478,23 @@ def main(a):
     if cmd == "status" and a:
         return status(a[0])
     if cmd == "sl-upgrade":
-        minv, force = opt("--min", "2.7"), flag("--force")
-        return sl_upgrade(a[0], minv, force)
+        minv, force, ac = opt("--min", "2.7"), flag("--force"), flag("--allow-anticheat")
+        if not a:
+            die("sl-upgrade TARGET gerekli")
+        return sl_upgrade(a[0], minv, force, ac)
     if cmd == "sl-restore":
         return sl_restore(a[0])
     if cmd == "opti" and a:
         sub = a.pop(0)
         if sub == "install":
             fg, inp, ed, tf = opt("--fg", "2"), opt("--input", "auto"), opt("--exe-dir"), opt("--target-fps")
+            ac = flag("--allow-anticheat")
             nr = None
             if "--nr" in a:
                 i = a.index("--nr")
                 nr = a[i + 1] if i + 1 < len(a) and re.fullmatch(r"[0-9.]+", a[i + 1]) else ""
                 del a[i:i + (2 if nr else 1)]
-            return opti_install(a[0], fg, inp, ed, tf, nr)
+            return opti_install(a[0], fg, inp, ed, tf, nr, ac)
         if sub == "remove":
             return opti_remove(a[0])
         if sub == "set":
