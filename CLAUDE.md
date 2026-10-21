@@ -12,7 +12,7 @@ Tuzaklar:
 - Flake yalnız git'in izlediği dosyayı görür: yeni dosyada önce `git add`.
 - `''…''` içi script metnidir, `#` dahil hash'e girer; wmi/openrgb/ryzen-smu/çekirdek değişimi uzun yerel derleme demek.
 - `nixfmt`'i ağaç geneline çalıştırma (hizalı yorumlar).
-- Güç/CPU kararlarının tek otoritesi `power-display.nix`; oyun yolu `lib/gamerun.nix` ↔ `sched.nix` (game-perf). Yeni yazıcı ekleme, oraya bağla.
+- Güç/CPU yazıcıları (hepsi bu kadar; yenisini ekleme, birine bağla): AC/BAT CPU kararı `power-display.nix` (PPD profili, frekans tavanı, boost, affinity maskesi, WiFi PS); oyun yolu `lib/gamerun.nix` ↔ `sched.nix` game-perf (PPD, 0xED, fan, reload); fan_mode + ACBT aero-eg61h'nin `aero-power-profile`'ı; pilde boost'u PPD'nin kendisi kapatır. Azaltmalar derleme zamanında (`linux.nix`).
 - Yorumlardaki ölçümler (W, ms, tarih) gerekçedir. Yeni ölçüm olmadan geri alma; ölçüm eskidiyse yeniden ölç.
 
 `Documentation/` eski ölçüm defteri: bağlayıcı değil, gerekince oku.
