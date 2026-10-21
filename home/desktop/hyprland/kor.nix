@@ -1,6 +1,6 @@
 # Kor — UWSM Hyprland oturumunun sabit teması (17 Eki 2026, Claude Design).
 # Kaynak: claude.ai "Kor" tasarım sistemi + "Zixar Hyprland" tuvali; hex'ler oradan birebir.
-# base16 hâli lib/schemes/kor.yaml (Stylix → GTK, mako, hyprlock, waybar, kenarlık).
+# base16 hâli lib/schemes/kor.yaml (Stylix → GTK, mako, hyprlock, kenarlık).
 # Bu modül Stylix'in taşıyamadıklarını verir: Kairos adasının Material rolleri,
 # kitty'nin 16 rengi ve kenarlık gradyanı. Ryoku oturumuna dokunmaz.
 #

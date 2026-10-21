@@ -3,7 +3,8 @@
 # tema, hareket eğrileri) ryoku-shell daemon'u olmadan, yamalı quickshell'de
 # (ryoku-qs) koşar; pano yüzeyiyle (ryoku-bridge.nix) aynı yol.
 #
-# `hypr.bar = "waybar"` eski adaya (bar.nix + hypr-launcher) döner.
+# Tek bar budur: eski waybar adası (bar.nix, waybar-island.patch, hypr-launcher)
+# 13 Eki'den beri seçilmiyordu, 21 Eki silindi. Ryoku'ya bağımlılık: ryoku-units.nix.
 { config, lib, pkgs, inputs, osConfig ? { }, ... }:
 
 let
@@ -73,13 +74,7 @@ let
   '');
 in
 {
-  options.hypr.bar = lib.mkOption {
-    type = lib.types.enum [ "kairos" "waybar" ];
-    default = "kairos";
-    description = "UWSM Hyprland oturumunun barı: Kairos adası (kairos.nix) ya da eski waybar adası (bar.nix).";
-  };
-
-  config = lib.mkIf (enabled && config.hypr.bar == "kairos") {
+  config = lib.mkIf enabled {
     systemd.user.services.hypr-island = {
       Unit = {
         Description = "Kairos adası: bar + başlatıcı (yalnız Hyprland oturumu)";

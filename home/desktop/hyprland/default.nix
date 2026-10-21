@@ -29,8 +29,6 @@ let
     dnd         = lib.getExe scripts.dnd;
     # Ryoku'nun duvar kağıdı seçicisi (ryoku-bridge.nix daemon'u çalıştırır).
     ryogami     = ryoku.ryogamiExec;
-    # Bar seçimi (kairos.nix hypr.bar): başlatıcı kısayolu ve üst boşluk ona göre.
-    bar         = config.hypr.bar;
     # Kor Merkezi (home/apps/kor-center.nix): tek örnek, açıksa öne gelir.
     korCenter   = "${config.home.profileDirectory}/bin/kor-center";
     # Tema (kor.nix hypr.theme): kor.after() kenarlık renklerini yalnız "kor"da yazar.
@@ -39,7 +37,6 @@ let
 in
 {
   imports = [
-    ./bar.nix
     ./kairos.nix
     ./kor.nix
     ./session.nix

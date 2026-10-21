@@ -45,9 +45,6 @@ let
   };
 in
 lib.mkIf enabled {
-  # Super+V artık Ryoku'nun yüzeyi; cliphist'in ikinci bir geçmiş tutmasına gerek yok.
-  services.cliphist.enable = lib.mkForce false;
-
   systemd.user.services = {
     # NixOS'taki ryogami.service yalnız Ryoku oturumunda (RYOKU_SESSION=1) kalkar;
     # ad çakışmasın diye ayrı birim. KillMode varsayılan: oturum kapanınca seçici

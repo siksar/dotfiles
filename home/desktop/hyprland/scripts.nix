@@ -1,5 +1,5 @@
 # MODÜL DEĞİL, fonksiyon. home.packages'a girmez (Ryoku oturumuna sızmasın);
-# Lua/waybar store yoluyla çağırır.
+# Lua ve Kairos adası (kairos.nix Paths.js) store yoluyla çağırır.
 { pkgs }:
 
 let
@@ -22,33 +22,6 @@ in
     export GIO_EXTRA_MODULES="${pkgs.dconf.lib}/lib/gio/modules"
     exec ${pkgs.glib}/bin/gsettings "$@"
   '';
-
-  # Başlatıcı: layer-shell LD_PRELOAD ile (libwayland'dan önce); launcher.py bunları çocuklardan siler.
-  launcher =
-    let
-      python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
-      typelibs = pkgs.lib.makeSearchPath "lib/girepository-1.0" (map (p: p.out or p) (with pkgs; [
-        gtk4
-        gtk4-layer-shell
-        glib
-        gobject-introspection
-        pango
-        gdk-pixbuf
-        harfbuzz
-        graphene
-      ]));
-    in
-    pkgs.runCommand "hypr-launcher"
-      {
-        nativeBuildInputs = [ pkgs.makeWrapper ];
-        meta.mainProgram = "hypr-launcher";
-      } ''
-      install -Dm644 ${./launcher/launcher.py} $out/share/hypr-launcher/launcher.py
-      makeWrapper ${python}/bin/python3 $out/bin/hypr-launcher \
-        --add-flags $out/share/hypr-launcher/launcher.py \
-        --set GI_TYPELIB_PATH ${typelibs} \
-        --set LD_PRELOAD ${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so
-    '';
 
   osd = pkgs.writeShellApplication {
     name = "hypr-osd";
@@ -124,12 +97,12 @@ in
 
   nightLight = pkgs.writeShellApplication {
     name = "hypr-nightlight";
-    runtimeInputs = with pkgs; [ libnotify systemd ];
+    runtimeInputs = with pkgs; [ libnotify ];
     text = ''
       hc=hyprctl   # Hyprland'in kendi ortamından (PATH) — oturum dışında anlamsız
       off() { [ "$($hc hyprsunset identity get 2>/dev/null)" = "true" ]; }
       case "''${1:-toggle}" in
-        # Waybar karosu (bar.nix custom/nightlight): durum değişince sinyal 11.
+        # Kairos adası (kairos/Sys.qml) çıktıda yalnız "class":"on"'u arar.
         status)
           if off; then
             printf '{"text":"󰖨  Gece ışığı","class":"off","tooltip":"Gece ışığı kapalı\\nTakvim: 21:00 → 4500 K, 07:00 → doğal\\nTıkla: aç"}\n'
@@ -145,14 +118,13 @@ in
             $hc hyprsunset identity >/dev/null
             notify-send -a "Gece ışığı" -e -t 1500 "󰖨  Gece ışığı kapalı"
           fi
-          systemctl --user kill --signal=SIGRTMIN+11 waybar.service 2>/dev/null || true
           touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr-island.refresh"   # Kairos adası (kairos/Sys.qml)
           ;;
       esac
     '';
   };
 
-  # Waybar modülleri olay güdümlü (signal). Fan/dGPU betikleri 5 sn'de bir koşar →
+  # Ada paneli açıkken 3 sn'de bir koşar (kairos/Sys.qml refresh) →
   # forksuz (`read` yerleşik). hwmon numarası kayar → ada göre bulunur.
   fanStatus = pkgs.writeShellApplication {
     name = "hypr-fan-status";
@@ -187,47 +159,23 @@ in
     '';
   };
 
-  # runtime_status sysfs okuması dGPU'yu uyandırmaz (nvidia-smi uyandırırdı).
-  dgpuStatus = pkgs.writeShellApplication {
-    name = "hypr-dgpu-status";
-    runtimeInputs = [ ];
-    text = ''
-      st=unknown
-      read -r st 2>/dev/null < /sys/bus/pci/devices/0000:64:00.0/power/runtime_status || st=unknown
-      if [ "$st" = active ]; then
-        printf '{"text":"󰢮","class":"active","tooltip":"NVIDIA RTX 5060 uyanık"}\n'
-      else
-        printf '{"text":"","class":"%s"}\n' "$st"
-      fi
-    '';
-  };
-
-  # Sinyal systemd üzerinden: süreç adı `.waybar-wrapped`, pkill -x waybar bulmaz.
+  # Ada, değişikliği hypr-island.refresh dosyasıyla öğrenir (kairos/Sys.qml).
   dnd = pkgs.writeShellApplication {
     name = "hypr-dnd";
-    runtimeInputs = with pkgs; [ mako systemd gnugrep ];
+    runtimeInputs = with pkgs; [ mako gnugrep ];
     text = ''
       on() { makoctl mode | grep -qx do-not-disturb; }
       case "''${1:-status}" in
         toggle)
           makoctl mode -t do-not-disturb >/dev/null
-          systemctl --user kill --signal=SIGRTMIN+8 waybar.service 2>/dev/null || true
           touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr-island.refresh"   # Kairos adası (kairos/Sys.qml)
           ;;
-        # Waybar: açılan paneldeki karo ve kapalı adadaki küçük işaret (mini:
-        # yalnız AÇIKKEN görünür; boş metin modülü gizler).
+        # Kairos adası (kairos/Sys.qml) çıktıda yalnız "class":"on"'u arar.
         status)
           if on; then
             printf '{"text":"󰂛  Rahatsız etme","class":"on","tooltip":"Rahatsız etme AÇIK — bildirimler geçmişe düşüyor\\nSol tık: kapat · Sağ tık: hepsini temizle"}\n'
           else
             printf '{"text":"󰂚  Rahatsız etme","class":"off","tooltip":"Bildirimler açık\\nSol tık: sustur · Sağ tık: hepsini temizle"}\n'
-          fi
-          ;;
-        mini)
-          if on; then
-            printf '{"text":"󰂛","class":"on","tooltip":"Rahatsız etme açık"}\n'
-          else
-            printf '{"text":"","class":"off"}\n'
           fi
           ;;
       esac

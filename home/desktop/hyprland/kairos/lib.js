@@ -1,6 +1,6 @@
 .pragma library
 
-// Başlatıcının arama mantığı: eski hypr-launcher'ın (launcher.py) fold/match/
+// Başlatıcının arama mantığı: eski hypr-launcher'ın (launcher.py, 21 Eki silindi) fold/match/
 // calculate'inin JS hâli. Sıralama ve hesap sonuçları birebir aynı kalsın diye
 // sabitler değiştirilmedi.
 

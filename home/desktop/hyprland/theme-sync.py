@@ -5,7 +5,6 @@ Kaynak Ryoku: duvar kağıdı ~/.cache/ryogami/outputs.json (ryogami), palet
 oturumunda değişir; bu betik Material rollerini base16'ya eşleyip HM'in yerinde
 bıraktığı include/import hedeflerini ~/.cache/hypr-theme'e yazar:
 
-  colors.css     waybar + hypr-launcher (@define-color base00…base0F)
   gtk.css        GTK 3/4 (Stylix'in gtk şablonu, canlı renklerle)
   mako           mako include'u (renkler + aciliyet bölümleri)
   hyprlock.conf  hyprlock source'u ($rk_* değişkenleri + duvar kağıdı)
@@ -22,8 +21,7 @@ Ryoku hiç çalışmadıysa (dosya yok) Stylix paleti ve resmi geçer (--fallbac
 Kairos adasının rolleri --roles'tan (ryoku-colors.json). Ryoku'nun ortak dosyalarına
 (colors.json, terminal şablonları) yazılmaz.
 --render-only: yalnız dosyalar (HM etkinleştirmesi); yoksa değişen parçalar canlı
-yenilenir: awww geçişi, waybar SIGUSR2, makoctl reload, başlatıcı SIGUSR1,
-kitty SIGUSR1, ghostty SIGUSR2, GTK tema çevirmesi.
+yenilenir: awww geçişi, makoctl reload, kitty SIGUSR1, ghostty SIGUSR2, GTK tema çevirmesi.
 """
 
 import argparse
@@ -48,8 +46,8 @@ RYOKU_CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".
 MATUGEN_TEMPLATES = os.path.join(HOME, ".config", "matugen", "templates")
 
 # Material rolü → base16 yuvası. Rol yoksa Stylix'in o yuvası kalır.
-# 00-07 zemin→ön plan merdiveni; 08-0F vurgular (bar: 0D vurgu, 0B iyi,
-# 0A uyarı, 08 kritik — bar.nix'teki anlamlarıyla).
+# 00-07 zemin→ön plan merdiveni; 08-0F vurgular (0D vurgu, 0A uyarı, 08 kritik —
+# mako ve hyprlock (aşağıda) bu anlamlarla okur).
 ROLES = {
     "base00": "surface",
     "base01": "surfaceContainerLow",
@@ -231,9 +229,6 @@ def render(pal, walls, gtk_template, roles):
     except OSError:
         pass
 
-    write(os.path.join(OUT, "colors.css"), "".join(
-        f"@define-color {k} #{v};\n" for k, v in sorted(pal.items())))
-
     with open(gtk_template) as f:
         tpl = f.read()
 
@@ -350,8 +345,6 @@ def main():
     if first or prev.get("walls") != now["walls"]:
         set_walls(walls, first)
     if not first and prev.get("palette") != now["palette"]:
-        run("systemctl", "--user", "kill", "-s", "USR2", "waybar.service")
-        run("systemctl", "--user", "kill", "-s", "USR1", "hypr-launcher.service")
         run("makoctl", "reload")
         # kitty SIGUSR1'de config'i (current-theme.conf dahil) yeniden okur.
         run("pkill", "-USR1", "-x", "kitty")

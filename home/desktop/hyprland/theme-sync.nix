@@ -45,7 +45,6 @@ lib.mkIf enabled {
   # Statik Stylix renkleri yerine canlı dosyalar; Stylix font/imleç/tema adı vermeye devam eder.
   stylix.targets = {
     hyprland.hyprpaper.enable = false; # duvar kağıdı awww'da (yumuşak geçiş)
-    waybar.enable = false;             # bar.nix colors.css'i import eder
     mako.enable = false;               # session.nix include eder
     hyprlock.enable = false;           # session.nix $rk_* değişkenleri
     # base16-fish kabuk açılışında OSC 4 ile terminal paletini clouds-dusk'a geri boyuyordu.
@@ -100,7 +99,7 @@ lib.mkIf enabled {
         PartOf = [ target ];
         After = [ target "awww.service" ];
         Wants = [ "awww.service" ];
-        Before = [ "waybar.service" "mako.service" "hypr-launcher.service" "hypr-island.service" ];
+        Before = [ "mako.service" "hypr-island.service" ];
         ConditionEnvironment = "WAYLAND_DISPLAY";
       };
       Service = {
