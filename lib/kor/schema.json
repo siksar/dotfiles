@@ -362,7 +362,8 @@
       "subtitle": "Modülleri aç/kapa (inşa gerekir)",
       "groups": [
         { "title": "Masaüstü", "fields": [
-          { "key": "apps.ryoku", "label": "Ryoku oturumu (SDDM'de seçilir)", "type": "bool", "default": true, "scope": "system" },
+          { "key": "apps.ryoku", "label": "Ryoku (SDDM oturumu + Hyprland barı)", "type": "bool", "default": true, "scope": "system",
+            "help": "Hyprland oturumunun barı ve başlatıcısı, pano (Super+V), duvar kağıdı seçicisi (Super+W) ve şarkı kartı (Super+M) de Ryoku paketleriyle çalışır. Kapatınca inşa durur." },
           { "key": "apps.externalDisplay", "label": "Harici ekran (HDMI, dGPU)", "type": "bool", "default": true, "scope": "system" },
           { "key": "apps.claudeVoice", "label": "Claude sesli asistan (Copilot tuşu)", "type": "bool", "default": true },
           { "key": "apps.lyrics", "label": "Şarkı sözleri kartı (Super+M)", "type": "bool", "default": true }

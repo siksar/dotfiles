@@ -7,6 +7,7 @@ let
   sessionTarget = "wayland-session@hyprland.desktop.target";
 
   scripts = import ./scripts.nix { inherit pkgs; };
+  ryoku = import ./ryoku-units.nix { inherit lib osConfig; };
 
   # Kor Merkezi ayarları (lib/kor): Lua'ya korsettings modülü olarak gider.
   kor = import ../../../lib/kor { inherit pkgs; };
@@ -27,7 +28,7 @@ let
     nightLight  = lib.getExe scripts.nightLight;
     dnd         = lib.getExe scripts.dnd;
     # Ryoku'nun duvar kağıdı seçicisi (ryoku-bridge.nix daemon'u çalıştırır).
-    ryogami     = osConfig.systemd.user.services.ryogami.serviceConfig.ExecStart or "ryogami";
+    ryogami     = ryoku.ryogamiExec;
     # Bar seçimi (kairos.nix hypr.bar): başlatıcı kısayolu ve üst boşluk ona göre.
     bar         = config.hypr.bar;
     # Kor Merkezi (home/apps/kor-center.nix): tek örnek, açıksa öne gelir.
@@ -48,6 +49,14 @@ in
   ];
 
   config = lib.mkIf enabled {
+    # Rice'ın barı/başlatıcısı (kairos.nix), Super+V (ryoku-bridge.nix), Super+W ve Super+M
+    # (lyrics.nix) Ryoku paketleriyle koşar (ryoku-units.nix). Ryoku kapalıyken bunlar
+    # sessizce kalkıyor, kısayollar boşa düşüyordu (21 Eki değerlendirmesi): inşa dursun.
+    assertions = [{
+      assertion = ryoku.available;
+      message = "Hyprland (UWSM) rice'ı Ryoku paketlerini kullanır: Kairos barı ve başlatıcısı, pano (Super+V), duvar kağıdı seçicisi (Super+W), şarkı kartı (Super+M). desktop.ryoku.enable açık olmalı (Kor Merkezi → Uygulamalar → Ryoku).";
+    }];
+
     wayland.windowManager.hyprland = {
       enable = true;
       package = null;
