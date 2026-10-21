@@ -14,6 +14,17 @@ let
     ${systemctl} stop game-perf.service
   '';
 
+  # 0xED oyun profili (2): aero_eg61h platform_profile handler'ı aynı register'ı yazıyor, PPD set'i
+  # 0xED'i ezer → her PPD set'inden SONRA. Bedel: sürücü önbelleği EC ile uyuşmaz; gamePerfStop senkronlar.
+  # İki çağıran: game-perf başlangıcı ve ExecReload (power-display, oyun ortası fiş geri takılınca).
+  gameEd = pkgs.writeShellScript "game-perf-ed" ''
+    [ "$(cat /sys/class/power_supply/ACAD/online 2>/dev/null)" = "1" ] || exit 0
+    if [ -w /proc/acpi/call ]; then
+      echo '\_SB.PCI0.AMW0.WMBD 0 0xED 2' > /proc/acpi/call
+      cat /proc/acpi/call > /dev/null
+    fi
+  '';
+
   # 0xED profil 2 + fan_mode gaming, yalnız AC (turbo çok gürültülü — kullanıcı isteği, 8 Eki 2026).
   gamePerfStart = pkgs.writeShellScript "game-perf-start" ''
     if [ "$(cat /sys/class/power_supply/ACAD/online 2>/dev/null)" = "1" ]; then
@@ -26,12 +37,8 @@ let
       if [ -f "/run/user/$UID_ZIXAR/gamerun-cpumax" ]; then PROF=performance; else PROF=balanced; fi
       ${pkgs.power-profiles-daemon}/bin/powerprofilesctl set "$PROF" 2>/dev/null || true
 
-      # 0xED oyun profili PPD'DEN SONRA yazılmalı: aero_eg61h platform_profile handler'ı aynı register'ı
-      # yazıyor, PPD set'i 0xED'i ezer. Bedel: sürücü önbelleği EC ile uyuşmaz; gamePerfStop senkronlar.
-      if [ -w /proc/acpi/call ]; then
-        echo '\_SB.PCI0.AMW0.WMBD 0 0xED 2' > /proc/acpi/call
-        cat /proc/acpi/call > /dev/null
-      fi
+      # 0xED oyun profili PPD'DEN SONRA yazılmalı (gameEd).
+      ${gameEd}
 
       # power-saver'dan kalan ~2 GHz scaling_max_freq'i aç ve cpufreq/boost=1 (yalnız AC, oyun başında).
       for C in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
@@ -66,7 +73,7 @@ let
     fi
 
     # CPU tarafı: power-display.service AC/BAT'a göre PPD profilini, 4.5 GHz tavanını
-    # ve affinity maskesini geri hesaplar. Sabit yazmıyoruz → tek otorite orası.
+    # ve affinity maskesini geri hesaplar. Sabit yazmıyoruz → AC/BAT CPU kararının sahibi orası.
     ${systemctl} start power-display.service || true
   '';
 
@@ -158,6 +165,7 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       ExecStart = "${gamePerfStart}";
+      ExecReload = "${gameEd}";
       ExecStopPost = [ "${gamePerfStop}" ];
     };
   };

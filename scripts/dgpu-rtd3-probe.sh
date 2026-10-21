@@ -61,12 +61,12 @@ esac
 
 echo
 echo "== 2. Tutucular"
-found=0
+
 for fd in /proc/[0-9]*/fd/*; do
   t=$(readlink "$fd" 2>/dev/null) || continue
   case $t in /dev/nvidia*) ;; *) continue ;; esac
   pid=${fd#/proc/}; pid=${pid%%/*}
-  echo "  fd   pid=$pid $(rd "/proc/$pid/comm") → $t"; found=1
+  echo "  fd   pid=$pid $(rd "/proc/$pid/comm") → $t"
 done | sort -u
 for m in /proc/[0-9]*/maps; do
   pid=${m#/proc/}; pid=${pid%%/*}

@@ -16,8 +16,8 @@ let
     ppd_apply() {
       WANT=$1
       case "$WANT" in
-        # ALT = geçişi zorlamak için uğranacak profil. power-saver'a ASLA uğranmaz:
-        # scaling_max_freq'i 2 GHz'e kilitleyip geri açmıyor (aşağıdaki nota bak).
+        # ALT = geçişi zorlamak için uğranacak profil. power-saver'a ASLA uğranmaz: boost'u
+        # kapatır, amd-pstate tavanı ~2 GHz'e çeker ve geri açmaz (aşağıdaki nota bak).
         performance) EXP=performance         ; ALT=balanced    ;;
         balanced)    EXP=balance_performance ; ALT=performance ;;
         power-saver) EXP=power               ; ALT=balanced    ;;
@@ -48,8 +48,13 @@ let
       else
         ppd_apply balanced
       fi
+      # Oyun sürerken fiş çıkıp takıldıysa pil kolu (power-saver → platform_profile low-power) 0xED
+      # oyun profilini ezdi. Değeri game-perf sahiplenir: reload onu PPD'den SONRA yeniden yazar (sched.nix).
+      [ "$GAME" = "1" ] && "$SYSTEMCTL" reload --no-block game-perf.service 2>/dev/null || true
 
-      # power-saver scaling_max_freq'i ~2 GHz'e yazar ve geri açmaz → AC'de elle aç.
+      # Pilde PPD (amd_pstate eylemi) çekirdek başına boost'u kapatır; amd-pstate de politika tavanını
+      # (scaling_max_freq) ~2 GHz'e indirir ve boost geri gelince açmaz → AC'de elle aç.
+      # PPD'nin dizgelerinde scaling_max_freq yok: yazan amd-pstate.
       # AC tavanı 4.5 GHz (ölçüldü: son 590 MHz %9 hız için %96 güç, +16 °C). Oyunda (game-perf) tavan yok;
       # game-perf durunca power-display yeniden koşar.
       if [ "$GAME" = "1" ]; then
@@ -77,6 +82,8 @@ let
       : # Oyun sırasında DOKUNMA: affinity'yi gamerun yönetiyor (taskset -c 0-15 /
         # GR_PIN). Oyun-ortası bir ACAD olayı oyunu Zen5c'ye çekerse kare süresi çöker.
     else
+      # Pil maskesi ÖLÇÜM BEKLİYOR: cpu-hybrid.md iso-frekans turunda Zen5c ×1,10 enerji (14/14);
+      # sistem düzeyi A/B (boşta + çok iş parçacıklı hafif yük): scripts/battery-mask-ab.sh.
       if [ "$AC" = "0" ]; then MASK=1,3,5,7,9,11,13,15; else MASK=0-15; fi
       # Önce PID1: bundan SONRA doğacak her süreç doğru maskeyi miras alsın.
       "$TASKSET" -a -pc "$MASK" 1 >/dev/null 2>&1 || true
@@ -104,7 +111,7 @@ let
     done
 
     # --no-block: compositor hazır değilken asılıp graphical.target'ı ve switch'i kilitliyordu.
-    systemctl --user -M zixar@.host start --no-block power-display-user.service 2>/dev/null || true
+    "$SYSTEMCTL" --user -M zixar@.host start --no-block power-display-user.service 2>/dev/null || true
   '';
 
   # Hyprland'de tazeleme sabit; VRR fişe bağlı, karar main.lua power_sync()'te.
