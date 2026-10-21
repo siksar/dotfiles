@@ -108,10 +108,15 @@ def same(a, b):
 
 # ── şema ve değerler ─────────────────────────────────────────────────────────
 
+_RULES = None
+
+
 def load_schema():
+    global _RULES
     s = read_json(SCHEMA)
     if not s:
         die(f"şema okunamadı: {SCHEMA}")
+    _RULES = s.get("validation", {}).get("types", {})
     fields = {}
     for page in s["pages"]:
         for group in page.get("groups", []):
@@ -121,16 +126,60 @@ def load_schema():
     return s, fields
 
 
+def rules():
+    if _RULES is None:
+        load_schema()
+    return _RULES
+
+
 def is_num(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
-def validate(f, x):
-    """(geçerli mi, normalize değer | hata)."""
+def full(pattern, x):
+    """Tam eşleşme — Nix builtins.match ile aynı anlam (desen şemada, ERE ortak alt kümesi)."""
+    return isinstance(x, str) and re.fullmatch(pattern, x) is not None
+
+
+def wallpaper_file(name):
+    # Nix tarafı: pathExists + readFileType == "regular" (bağ izlenmez).
+    p = REPO / rules()["wallpaper"]["dir"] / name
+    return p.is_file() and not p.is_symlink()
+
+
+def _record_ok(spec, x):
+    if not isinstance(x, dict):
+        return False
+    if any(k not in x for k in spec["required"]):
+        return False
+    for k, v in x.items():
+        fs = spec["fields"].get(k)
+        if fs is None:
+            return False
+        if fs["type"] == "bool":
+            if not isinstance(v, bool):
+                return False
+        elif fs["type"] == "enum":
+            if v not in fs["values"] or isinstance(v, bool):
+                return False
+        elif not full(fs["pattern"], v):
+            return False
+    return True
+
+
+def check(f, x):
+    """Katı denetim: (geçerli mi, değer | hata). lib/kor/default.nix `check` ile birebir.
+
+    settings.json bununla okunur; Nix inşada aynı kuralı aynı şemadan uygular, böylece
+    GUI'nin gösterdiği değerle inşa edilen değer ayrışmaz (bkz. tests/test_kor.py).
+    Yalnız iki dönüşüm var, ikisi de iki tarafta: sayı sınıra kırpılır, tam değerli
+    float tam sayıya iner; enum seçeneğin kendi değerini döndürür.
+    """
     t = f["type"]
-    opts = [o["value"] for o in f.get("options", [])]
+    R = rules().get(t, {})
+    err = f.get("patternError") or R.get("error") or f"{t} bekleniyor"
     if t == "bool":
-        return (isinstance(x, bool), x)
+        return (True, x) if isinstance(x, bool) else (False, "doğru/yanlış bekleniyor")
     if t in ("int", "float"):
         if not is_num(x):
             return (False, "sayı bekleniyor")
@@ -144,46 +193,62 @@ def validate(f, x):
             if t == "int":
                 x = int(x)
         return (True, x)
+    if t in ("string", "monitorMode", "color", "time"):
+        ok = full(f.get("pattern") or R["pattern"], x)
+        return (True, x) if ok else (False, err)
     if t == "wallpaper":
-        # Yalnız lib/wallpapers içindeki bir dosyanın adı (yol, gizli dosya yok) ya da "" (paletin).
-        if x == "":
-            return (True, x)
-        ok = isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(jpe?g|png|webp|svg)", x) \
-            and (REPO / "lib/wallpapers" / x).is_file()
-        return (bool(ok), x if ok else "lib/wallpapers içinde olmayan duvar kağıdı")
-    if t in ("string", "monitorMode"):
-        ok = isinstance(x, str) and "\n" not in x and "\r" not in x
-        return (bool(ok), x if ok else "tek satır metin bekleniyor")
-    if t == "color":
-        ok = isinstance(x, str) and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", x)
-        return (bool(ok), x.lower() if ok else "renk #rrggbb ya da #rrggbbaa olmalı")
-    if t == "time":
-        ok = isinstance(x, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", x)
-        return (bool(ok), x if ok else "saat SS:DD olmalı")
+        ok = full(R["pattern"], x) and (x == "" or wallpaper_file(x))
+        return (True, x) if ok else (False, err)
     if t == "enum":
-        for o in opts:
-            if same(o, x):
-                return (True, o)
-        return (False, f"seçeneklerden biri olmalı: {opts}")
+        # Tam eşitlik (Nix `==` gibi; 1 == 1.0 eşit, true ≠ 1) — toleranslı `same` değil.
+        for o in f.get("options", []):
+            if isinstance(o["value"], bool) == isinstance(x, bool) and o["value"] == x:
+                return (True, o["value"])
+        return (False, f"seçeneklerden biri olmalı: {[o['value'] for o in f.get('options', [])]}")
     if t == "modules":
+        opts = [o["value"] for o in f.get("options", [])]
         if not isinstance(x, list):
             return (False, "liste bekleniyor")
-        bad = [m for m in x if m not in opts]
+        bad = [m for m in x if not isinstance(m, str) or m not in opts]
         if bad:
             return (False, f"bilinmeyen bölüm: {bad}")
+        if len(set(x)) != len(x):
+            return (False, "yinelenen bölüm")
+        return (True, x)
+    if t in ("list", "packages"):
+        pat = f.get("itemPattern") or R["item"]
+        ok = isinstance(x, list) and all(full(pat, i) for i in x)
+        return (True, x) if ok else (False, err)
+    if t in ("binds", "rules"):
+        ok = isinstance(x, list) and all(_record_ok(R, i) for i in x)
+        return (True, x) if ok else (False, err)
+    return (False, f"bilinmeyen tip {t}")
+
+
+def normalize(f, x):
+    """GUI/elle girişin kolaylığı (yalnız Python): biçimi düzelt, sonra check'e ver.
+
+    Örn. renk küçük harfe, liste öğeleri kırpılır ve boşlar atılır, kısayol eksik
+    alanları doldurulur. settings.json'a hep normalize edilmiş değer yazılır; Nix
+    bunu yapmaz, yalnız check eder."""
+    t = f["type"]
+    if t == "color" and isinstance(x, str):
+        return x.strip().lower()
+    if t in ("string", "monitorMode", "time", "wallpaper") and isinstance(x, str):
+        return x.strip()
+    if t == "modules" and isinstance(x, list):
         seen = []
         for m in x:
             if m not in seen:
                 seen.append(m)
-        return (True, seen)
-    if t in ("list", "packages"):
-        ok = isinstance(x, list) and all(isinstance(i, str) for i in x)
-        if ok:
-            return (True, [i.strip() for i in x if i.strip()])
-        return (False, "metin listesi bekleniyor")
-    if t == "binds":
-        if not isinstance(x, list) or not all(isinstance(i, dict) for i in x):
-            return (False, "kısayol listesi bekleniyor")
+        return seen
+    if t in ("list", "packages") and isinstance(x, list) and all(isinstance(i, str) for i in x):
+        x = [i.strip() for i in x if i.strip()]
+        if f.get("key") == "binds.disabled":
+            # "super+q" → "SUPER + Q": hyprctl çıktısı ve hl.unbind aynı biçimi görsün.
+            x = sorted({norm_combo(c) for c in x})
+        return x
+    if t == "binds" and isinstance(x, list) and all(isinstance(i, dict) for i in x):
         clean = []
         for b in x:
             key = str(b.get("key") or "").strip()
@@ -198,31 +263,29 @@ def validate(f, x):
                 "repeat": bool(b.get("repeat", False)),
                 "locked": bool(b.get("locked", False)),
             })
-        return (True, clean)
-    if t == "rules":
-        if not isinstance(x, list) or not all(isinstance(i, dict) for i in x):
-            return (False, "kural listesi bekleniyor")
-        allowed = {"name": str, "class": str, "title": str, "float": bool, "center": bool,
-                   "pin": bool, "size": str, "move": str, "opacity": str, "workspace": str,
-                   "no_blur": bool, "no_shadow": bool, "no_anim": bool, "fullscreen": bool,
-                   "enabled": bool}
+        return clean
+    if t == "rules" and isinstance(x, list) and all(isinstance(i, dict) for i in x):
+        spec = rules()["rules"]["fields"]
         clean = []
         for i, r in enumerate(x):
             c = {}
-            for k, typ in allowed.items():
+            for k, fs in spec.items():
                 if k in r and r[k] not in (None, ""):
                     v = r[k]
-                    if typ is bool:
-                        v = bool(v)
-                    elif typ is str:
-                        v = str(v)
-                    c[k] = v
+                    c[k] = bool(v) if fs["type"] == "bool" else str(v).strip()
+                    if c[k] == "":
+                        del c[k]
             # Eşleşmesiz kural da saklanır (GUI'de yeni kural önce boş gelir); Lua onu atlar.
             c.setdefault("name", f"kor-{i + 1}")
             c.setdefault("enabled", True)
             clean.append(c)
-        return (True, clean)
-    return (False, f"bilinmeyen tip {t}")
+        return clean
+    return x
+
+
+def validate(f, x):
+    """Giriş yolu: normalize + check. (geçerli mi, normalize değer | hata)."""
+    return check(f, normalize(f, x))
 
 
 MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
@@ -261,7 +324,8 @@ def merged(fields, ov):
     flat, problems = {}, []
     for k, f in fields.items():
         if k in ov:
-            ok, v = validate(f, ov[k])
+            # Katı: Nix de aynı kuralla okur; normalize yalnız yazım yolunda (set).
+            ok, v = check(f, ov[k])
             if ok:
                 flat[k] = v
                 continue
@@ -353,7 +417,8 @@ def write_live(stamp, flat):
 
 def hypr_eval(code):
     r = run(["hyprctl", "eval", code], timeout=5)
-    return r.returncode == 0 and "ok" in (r.stdout or "ok")
+    # Tam karşılaştırma: "ok" alt dizgisi "token"/"lookup" gibi hata metinlerinde de geçer.
+    return r.returncode == 0 and (r.stdout or "").strip().lower() in ("", "ok")
 
 
 def lua_config_for(path, value):
@@ -531,9 +596,6 @@ def _set_values(changes, apply=True):
         if not ok:
             errors.append({"key": key, "error": v})
             continue
-        if key == "binds.disabled":
-            # "super+q" → "SUPER + Q": hyprctl çıktısı ve hl.unbind aynı biçimi görsün.
-            v = sorted({norm_combo(c) for c in v})
         ov[key] = v
         results.append(key)
     ov = write_settings(fields, ov)
@@ -614,12 +676,16 @@ def cmd_doctor(a):
     prefix = [k for k in keys if any(o.startswith(k + ".") for o in keys)]
     bad_defaults = []
     for k, f in fields.items():
-        ok, v = validate(f, f["default"])
-        if not ok or not same(v, f["default"]) and f["type"] not in ("modules", "list", "packages", "binds", "rules"):
-            bad_defaults.append({"key": k, "error": v})
+        # Varsayılan katı denetimden geçmeli ve dönüşmeden kalmalı (kırpma/yuvarlama yok).
+        ok, v = check(f, f["default"])
+        if (not ok) or (not same(v, f["default"])):
+            bad_defaults.append({"key": k, "error": v if not ok else f"varsayılan {v!r} olarak düzeltiliyor"})
+    # Şema doğrulama bloğu eksikse her iki taraf da sessizce bozulur: burada yakala.
+    missing = [t for t in sorted({f["type"] for f in fields.values()} - {"bool", "int", "float", "enum", "modules"})
+               if t not in rules()]
     st = state_obj()
-    out({"ok": not (prefix or bad_defaults or st["problems"]), "fields": len(fields),
-         "prefixConflicts": prefix, "badDefaults": bad_defaults,
+    out({"ok": not (prefix or bad_defaults or missing or st["problems"] or st["unknown"]), "fields": len(fields),
+         "prefixConflicts": prefix, "badDefaults": bad_defaults, "missingRules": missing,
          "problems": st["problems"], "unknown": st["unknown"], "bootstrap": st["bootstrap"]})
 
 
@@ -742,7 +808,8 @@ def night_status():
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     timers = []
     days = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
-    for t in ("kor-night-start.timer", "kor-night-end.timer", "kor-night-on.timer", "kor-night-off.timer"):
+    # 17-18 Eki'nin geçici kor-night-on/off zamanlayıcıları yok (21 Eki list-units): yalnız kalıcılar.
+    for t in ("kor-night-start.timer", "kor-night-end.timer"):
         if sh(["systemctl", "--user", "is-active", t]) != "active":
             continue
         nxt = sh(["systemctl", "--user", "show", "--timestamp=unix", t, "-p", "NextElapseUSecRealtime", "--value"])
@@ -845,12 +912,25 @@ def cmd_monitors(a):
     } for m in mons]})
 
 
+STORE_SYSTEM = re.compile(r"/nix/store/[0-9a-z]{32}-nixos-system-[A-Za-z0-9._+-]+")
+
+
+def system_path(p):
+    """Root'la çalıştırılacak yol yalnız bir NixOS sistem kapanışı olabilir.
+
+    Kaynak kullanıcının yazabildiği ~/.local/state/kor/result bağı ya da nix build
+    çıktısı; ikisi de başka bir şeye işaret ederse parola onu root'la koşturur."""
+    return bool(p) and STORE_SYSTEM.fullmatch(p) is not None and os.path.isfile(os.path.join(p, "bin/switch-to-configuration"))
+
+
 def cmd_terminal(a):
     """Yedek yol: parola penceresi (pkexec/polkit) çıkmazsa son inşayı kitty'de sudo ile etkinleştir."""
     link = STATE / "result"
     if not link.exists():
         die("önce inşa et (son inşa yok)")
     path = os.path.realpath(link)
+    if a.what != "rollback" and not system_path(path):
+        die(f"son inşa bir NixOS sistem yolu değil: {path}")
     q = shlex.quote(path)
     if a.what == "test":
         cmd = f"sudo {q}/bin/switch-to-configuration test"
@@ -860,8 +940,10 @@ def cmd_terminal(a):
         cmd = "sudo nix-env -p /nix/var/nix/profiles/system --rollback && sudo /nix/var/nix/profiles/system/bin/switch-to-configuration switch"
     else:
         die("test | switch | boot | rollback")
-    script = (f"printf '\\033[1;33mKor Merkezi\\033[0m — {a.what}: {path}\\n\\n'; {cmd}; "
-              "echo; echo 'Bitti (çıkış kodu '$?'). Kapatmak için Enter.'; read _")
+    # Değerler biçim dizgisine değil printf argümanına; rc komuttan hemen sonra alınır
+    # (eskiden araya giren echo'nun kodu, yani hep 0 yazılıyordu).
+    script = (f"printf '\\033[1;33mKor Merkezi\\033[0m — %s: %s\\n\\n' {shlex.quote(a.what)} {q}; {cmd}; rc=$?; "
+              "echo; printf 'Bitti (çıkış kodu %s). Kapatmak için Enter.\\n' \"$rc\"; read _")
     spawn(["uwsm-app", "--", "kitty", "--title", f"Kor Merkezi · {a.what}", "sh", "-c", script])
     out({"ok": True, "path": path, "command": cmd, **({"dry": dry_log} if DRY else {})})
 
@@ -910,7 +992,10 @@ def cmd_wallpaper_import(a):
     src = Path(a.path).expanduser()
     if not src.is_file() or src.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".svg"):
         die("jpg/png/webp/svg dosyası gerekli")
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", src.name).strip("-.").lower()
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", src.name).strip("-._").lower()
+    # Kopyalamadan önce: şemadan geçmeyen ad (ör. "---.png" → "png") depoya girmesin.
+    if not name or not full(rules()["wallpaper"]["pattern"], name):
+        die(f"dosya adı duvar kağıdı kuralına uymuyor: {name!r}")
     dst = REPO / "lib/wallpapers" / name
     if dst.exists() and dst.resolve() != src.resolve():
         if dst.read_bytes() != src.read_bytes():
@@ -1230,6 +1315,11 @@ def op_run(name):
             rc, path, errs = nix_build(link)
             if rc != 0:
                 extra["errors"] = errs[-5:]
+                raise SystemExit
+            if not system_path(path):
+                # Aşağıda bu yol pkexec ile root'la koşar: beklenmedik çıktıya güvenme.
+                extra["errors"] = [f"nix build beklenmedik çıktı verdi: {path!r}"]
+                print(extra["errors"][0], flush=True)
                 raise SystemExit
             emit("STEP", "Kapanış farkı hesaplanıyor")
             diff = closure_diff(path)

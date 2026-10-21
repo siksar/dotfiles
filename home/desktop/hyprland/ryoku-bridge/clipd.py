@@ -15,6 +15,12 @@ görür; ikisi aynı anda koşmaz (ryoku-shell yalnız Ryoku oturumunda).
 Kurallar Go'dakiyle aynı: 100 kayıt, FNV-64a içerik özetiyle tekilleştirme (tekrar
 öne alınır, id ve yıldız korunur), kayıt başına 10 MiB, 200 karakter önizleme, 512 px
 küçük resim, yıldızlılar temizlemeden ve taşmadan korunur.
+
+Haftalık budama da Go'daki gibi (clipboard.go autoPrune/pruneIfDue): Ryoku Hub →
+Masaüstü'ndeki `clipboard.pruneWeekly` (~/.config/ryoku/shell.json) açıkken 15 dk'da
+bir bakılır; ilk bakış yalnız saati başlatır (lastPrune), 7 gün dolunca yıldızsız
+geçmiş dosyalarıyla silinir. Saat index.json'da: iki daemon aynı haftayı paylaşır,
+yeniden başlatma iki kez budatmaz.
 """
 
 import asyncio
@@ -32,6 +38,8 @@ MAX_ENTRIES = 100
 MAX_BYTES = 10 << 20
 PREVIEW_LEN = 200
 THUMB = 512
+PRUNE_EVERY = 7 * 24 * 3600   # clipPruneEvery
+PRUNE_CHECK = 15 * 60         # clipPruneCheck
 
 HOME = os.path.expanduser("~")
 STATE = os.environ.get("RYOKU_CLIP_STATE") or os.path.join(
@@ -42,6 +50,9 @@ DATA = os.path.join(STATE, "data")
 INDEX = os.path.join(STATE, "index.json")
 SOCK = os.environ.get("RYOKU_CLIP_SOCK") or os.path.join(
     os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ryoku-clip.sock")
+# Ryoku'nun ayar dosyası (ryokuConfigDir()/shell.json); yalnız okunur, sahibi ryoku-shell/Hub.
+SETTINGS = os.environ.get("RYOKU_SHELL_SETTINGS") or os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "ryoku", "shell.json")
 
 TEXT_TYPES = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"]
 IMAGE_TYPES = ["image/png", "image/jpeg", "image/bmp", "image/tiff"]
@@ -236,6 +247,20 @@ class History:
         self.persist()
         self.publish()
 
+    def prune_if_due(self, on, now):
+        """Go pruneIfDue: kapalıysa dokunma; ilk bakış saati başlatır; 7 günde bir budar."""
+        if not on:
+            return False
+        if not self.last_prune:
+            self.last_prune = int(now)
+            self.persist()
+            return False
+        if now - self.last_prune < PRUNE_EVERY:
+            return False
+        self.last_prune = int(now)
+        self.clear()   # yıldızsızları dosyalarıyla siler, yeni saati yazar, yayınlar
+        return True
+
     def stats(self):
         size = sum(e.get("size", 0) + e.get("thumbBytes", 0) for e in self.entries)
         return {"entries": len(self.entries), "bytes": size}
@@ -257,6 +282,25 @@ class History:
         return None
 
 
+def prune_enabled(path=None):
+    """shell.json → clipboard.pruneWeekly; yok/bozuk/bool değil = kapalı (Go boolAt)."""
+    try:
+        with open(path or SETTINGS) as f:
+            v = json.load(f).get("clipboard", {}).get("pruneWeekly")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return v is True
+
+
+async def prune_loop(hist):
+    while True:
+        try:
+            hist.prune_if_due(prune_enabled(), time.time())
+        except Exception as err:  # noqa: BLE001 — budama hatası daemon'u düşürmesin
+            print(f"ryoku-clipd: prune: {err}", file=sys.stderr)
+        await asyncio.sleep(PRUNE_CHECK)
+
+
 # -- soket --------------------------------------------------------------------
 
 async def serve(hist, reader, writer):
@@ -275,6 +319,9 @@ async def serve(hist, reader, writer):
             if line.startswith("call "):
                 rest = line[5:].strip()
                 method, _, raw = rest.partition(" ")
+                # Her istekte sıfırla: bozuk JSON'da UnboundLocalError ya da önceki
+                # isteğin id'si yanıta sızmasın.
+                args = {}
                 try:
                     args = json.loads(raw) if raw else {}
                     result = await hist.call(method, args)
@@ -333,7 +380,11 @@ async def watch(kick, *flt):
     # wl-paste her seçim değişiminde komutu koşar; komut yalnız satır basar, veri
     # ayrıca en uygun türle okunur (Go'daki pickBestMime sırası). Türsüz izleyici
     # yalnız metinde tetiklenir: resimler için ikincisi --type image ile koşar.
+    # Wayland yoksa wl-paste hemen çıkar: sabit 2 sn'lik çatal döngüsü yerine üstel
+    # geri çekilme (2 → 60 sn); bir dakikadan uzun yaşayan izleyici süreyi sıfırlar.
+    delay = 2
     while True:
+        started = time.monotonic()
         p = await asyncio.create_subprocess_exec(
             "wl-paste", *flt, "--watch", "sh", "-c", "cat >/dev/null; echo",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
@@ -341,7 +392,8 @@ async def watch(kick, *flt):
         while await p.stdout.readline():
             kick.set()
         await p.wait()
-        await asyncio.sleep(2)
+        delay = 2 if time.monotonic() - started > 60 else min(delay * 2, 60)
+        await asyncio.sleep(delay)
 
 
 async def ingest_loop(hist, kick):
@@ -367,7 +419,7 @@ async def main():
     kick = asyncio.Event()
     async with server:
         await asyncio.gather(watch(kick), watch(kick, "--type", "image"),
-                             ingest_loop(hist, kick))
+                             ingest_loop(hist, kick), prune_loop(hist))
 
 
 if __name__ == "__main__":

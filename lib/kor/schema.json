@@ -1,6 +1,47 @@
 {
   "version": 1,
   "about": "Kor Merkezi şeması — tek kaynak. GUI formları, korctl doğrulaması ve Nix varsayılanları buradan. Değerler settings.json'da (yalnız varsayılandan farklı olanlar). live: hypr = hyprctl eval (lua yolu), reload = hyprctl reload, shell = bar/başlatıcı canlı okur, kitty = kor-live.conf + USR1, cmd = korctl işleyicisi; yoksa yalnız inşa.",
+  "validation": {
+    "about": "Doğrulama kuralları — tek kaynak. korctl (check/validate) ve lib/kor/default.nix (check) bu bloğu okur; ikisi aynı kuralı uygular, tests/test_kor.py ikisini karşılaştırır. Desenler tam eşleşmedir ve Python re ile POSIX ERE'nin ortak alt kümesinde yazılır (\\d, \\s, (?:) yok). Alan kendi deseni için 'pattern' (dize) ya da 'itemPattern' (liste öğesi) taşıyabilir; yoksa tipinki geçer.",
+    "types": {
+      "string": { "pattern": "[^\u0001-\u001f\u007f]*", "error": "tek satır metin bekleniyor (denetim karakteri yok)" },
+      "monitorMode": { "pattern": "[0-9]{3,5}x[0-9]{3,5}(@[0-9]{2,3}(\\.[0-9]{1,3})?)?|preferred|highres|highrr", "error": "mod GENxYÜK@HZ biçiminde olmalı (ör. 2560x1600@165)" },
+      "color": { "pattern": "#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", "error": "renk #rrggbb ya da #rrggbbaa olmalı" },
+      "time": { "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]", "error": "saat SS:DD olmalı" },
+      "wallpaper": { "pattern": "([A-Za-z0-9][A-Za-z0-9._-]*\\.(jpe?g|png|webp|svg))?", "dir": "lib/wallpapers", "error": "lib/wallpapers içinde olmayan duvar kağıdı" },
+      "list": { "item": "[^\u0001-\u0020\u007f]([^\u0001-\u001f\u007f]*[^\u0001-\u0020\u007f])?", "error": "metin listesi bekleniyor (boş ya da kenarı boşluklu öğe yok)" },
+      "packages": { "item": "[A-Za-z0-9_][A-Za-z0-9_'+-]*(\\.[A-Za-z0-9_][A-Za-z0-9_'+-]*)*", "error": "nixpkgs öznitelik adı bekleniyor (ör. ripgrep, python3Packages.rich)" },
+      "binds": {
+        "error": "kısayol listesi bekleniyor",
+        "required": ["mods", "key", "action", "arg", "desc", "repeat", "locked"],
+        "fields": {
+          "mods": { "type": "string", "pattern": "([A-Z0-9_]+( \\+ [A-Z0-9_]+)*)?" },
+          "key": { "type": "string", "pattern": "[^\u0001-\u0020\u007f+]+" },
+          "action": { "type": "enum", "values": ["exec", "app", "global", "lua"] },
+          "arg": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]*" },
+          "desc": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]*" },
+          "repeat": { "type": "bool" },
+          "locked": { "type": "bool" }
+        }
+      },
+      "rules": {
+        "error": "kural listesi bekleniyor",
+        "required": ["name", "enabled"],
+        "fields": {
+          "name": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "class": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "title": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "size": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "move": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "opacity": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "workspace": { "type": "string", "pattern": "[^\u0001-\u001f\u007f]+" },
+          "float": { "type": "bool" }, "center": { "type": "bool" }, "pin": { "type": "bool" },
+          "no_blur": { "type": "bool" }, "no_shadow": { "type": "bool" }, "no_anim": { "type": "bool" },
+          "fullscreen": { "type": "bool" }, "enabled": { "type": "bool" }
+        }
+      }
+    }
+  },
   "pages": [
     { "id": "overview", "title": "Genel Bakış", "icon": "space_dashboard", "custom": true,
       "subtitle": "Sistem durumu, bekleyen değişiklikler, hızlı eylemler" },
@@ -135,8 +176,8 @@
         { "title": "Klavye", "fields": [
           { "key": "input.kb_layout", "label": "Düzen", "type": "enum", "default": "us", "live": "hypr", "lua": "input.kb_layout",
             "options": [ { "value": "us", "label": "ABD (us)" }, { "value": "tr", "label": "Türkçe Q (tr)" }, { "value": "us,tr", "label": "ABD + Türkçe" }, { "value": "tr,us", "label": "Türkçe + ABD" } ] },
-          { "key": "input.kb_variant", "label": "Varyant", "type": "string", "default": "", "live": "hypr", "lua": "input.kb_variant", "placeholder": "ör. intl" },
-          { "key": "input.kb_options", "label": "XKB seçenekleri", "type": "string", "default": "", "live": "hypr", "lua": "input.kb_options", "placeholder": "ör. grp:alt_shift_toggle,caps:escape" },
+          { "key": "input.kb_variant", "label": "Varyant", "type": "string", "default": "", "live": "hypr", "lua": "input.kb_variant", "placeholder": "ör. intl", "pattern": "[A-Za-z0-9_,-]*", "patternError": "harf, rakam, _ , - (ör. intl)" },
+          { "key": "input.kb_options", "label": "XKB seçenekleri", "type": "string", "default": "", "live": "hypr", "lua": "input.kb_options", "placeholder": "ör. grp:alt_shift_toggle,caps:escape", "pattern": "[A-Za-z0-9_,:()+-]*", "patternError": "XKB seçenekleri: grp:alt_shift_toggle,caps:escape biçiminde" },
           { "key": "input.repeat_rate", "label": "Tekrar hızı", "type": "int", "default": 35, "min": 10, "max": 80, "unit": "/sn", "live": "hypr", "lua": "input.repeat_rate" },
           { "key": "input.repeat_delay", "label": "Tekrar gecikmesi", "type": "int", "default": 250, "min": 100, "max": 800, "step": 10, "unit": "ms", "live": "hypr", "lua": "input.repeat_delay" },
           { "key": "input.numlock", "label": "Num Lock açık başlasın", "type": "bool", "default": false, "live": "hypr", "lua": "input.numlock_by_default" }
@@ -233,8 +274,8 @@
           { "key": "launcher.calculator", "label": "= hesap makinesi", "type": "bool", "default": true, "live": "shell" },
           { "key": "launcher.shell", "label": "> terminal komutu", "type": "bool", "default": true, "live": "shell" },
           { "key": "launcher.web", "label": "Web araması önerisi", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.browser", "label": "Tarayıcı komutu", "type": "string", "default": "zen-beta", "live": "shell", "requires": "launcher.web" },
-          { "key": "launcher.terminal", "label": "Terminal", "type": "string", "default": "kitty", "live": "shell" }
+          { "key": "launcher.browser", "label": "Tarayıcı komutu", "type": "string", "default": "zen-beta", "live": "shell", "requires": "launcher.web", "pattern": "(/|[A-Za-z0-9_])[A-Za-z0-9._/+-]*", "patternError": "tek komut adı ya da mutlak yol (argüman yok)" },
+          { "key": "launcher.terminal", "label": "Terminal", "type": "string", "default": "kitty", "live": "shell", "pattern": "(/|[A-Za-z0-9_])[A-Za-z0-9._/+-]*", "patternError": "tek komut adı ya da mutlak yol (argüman yok)" }
         ]},
         { "title": "Güç menüsü (Super+Esc)", "fields": [
           { "key": "launcher.power", "label": "Görünen eylemler", "type": "modules", "default": ["lock", "suspend", "logout", "reboot", "poweroff"], "live": "shell",
@@ -333,7 +374,7 @@
             "options": [ { "value": "beam", "label": "Çizgi" }, { "value": "block", "label": "Blok" }, { "value": "underline", "label": "Alt çizgi" } ] },
           { "key": "term.opacity", "label": "Zemin yoğunluğu", "type": "float", "default": 1, "min": 0.3, "max": 1, "step": 0.01, "live": "kitty",
             "help": "Pencere zaten %70 cam (Görünüm → saydamlık); bu kitty'nin kendi zemini." },
-          { "key": "term.directory", "label": "Super+Enter dizini", "type": "string", "default": "/home/zixar/nixos-zixar", "live": "reload" }
+          { "key": "term.directory", "label": "Super+Enter dizini", "type": "string", "default": "/home/zixar/nixos-zixar", "live": "reload", "pattern": "/[^\u0001-\u0020\u007f\"'`$\\\\;&|<>(){}*?!#~]*", "patternError": "boşluksuz, kabuk karakteri içermeyen mutlak yol" }
         ]}
       ]},
 
@@ -344,7 +385,7 @@
           { "key": "binds.mod", "label": "Ana değiştirici", "type": "enum", "default": "SUPER", "live": "reload",
             "options": [ { "value": "SUPER", "label": "Super" }, { "value": "ALT", "label": "Alt" }, { "value": "CTRL + ALT", "label": "Ctrl+Alt" } ] },
           { "key": "binds.custom", "label": "Özel kısayollar", "type": "binds", "default": [], "live": "reload" },
-          { "key": "binds.disabled", "label": "Kapatılan kısayollar", "type": "list", "default": [], "live": "reload" }
+          { "key": "binds.disabled", "label": "Kapatılan kısayollar", "type": "list", "default": [], "live": "reload", "itemPattern": "([A-Z0-9_]+ \\+ )*[^\u0001-\u0020\u007f+]+", "patternError": "kısayol 'SUPER + Q' biçiminde olmalı" }
         ]}
       ]},
 
