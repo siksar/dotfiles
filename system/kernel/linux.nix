@@ -131,6 +131,9 @@ let
   };
 in
 {
+  # Günlük 7.3.x / CachyOS final sinyali (yalnız bildirir; çekirdek drv'sine dokunmaz).
+  imports = [ ./linux-update-check.nix ];
+
   options.zixar.kernel.mitigations.enable = lib.mkEnableOption ''
     derleme zamanı CPU güvenlik azaltmaları (CPU_MITIGATIONS=y) — yalnız A/B ölçümü için;
     açmak çekirdeği yeniden derletir'';
