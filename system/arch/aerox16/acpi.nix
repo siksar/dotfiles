@@ -46,7 +46,9 @@ let
 
   verify = pkgs.writeShellApplication {
     name = "aero-acpi-verify";
-    runtimeInputs = [ pkgs.coreutils ];
+    # diffutils: cmp. Servis PATH'i yalnız coreutils/findutils/grep/sed/systemd; cmp yokken
+    # `cmp -s` 127 dönüp "ne yamalı ne fabrika" yanlış alarmına düşerdi.
+    runtimeInputs = [ pkgs.coreutils pkgs.diffutils ];
     text = ''
       # Çıkış: 0 = her şey beklendiği gibi, 1 = BIOS veya tablo uyuşmazlığı.
       patched=${acpiOverride}/ssdt9-pc00fix.aml
