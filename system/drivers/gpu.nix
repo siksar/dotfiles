@@ -44,6 +44,14 @@
       });
     # nvidia-powerd: ACBT bütçesiyle GPU tavanını 50W→75W+ yapar (Dynamic Boost).
     dynamicBoost.enable = true;
+    # finegrained → NVreg_DynamicPowerManagement=0x02 + udev power/control=auto (canlıda ikisi de yerinde).
+    # GERİLEME (21 Eki 2026, scripts/dgpu-rtd3-probe.sh): 7.3 çekirdeğinden beri sürücü probe'da
+    # "Runtime D3 status: Not supported" diyor, dGPU hiç uyumuyor (~3 W boşta). 7.2.6/7.2.11 boot'larında
+    # RTD3 uyanması onlarca, 7.3.0'da 0; sürücü 615.71.09, NVreg ayarları ve ACPI (_PR3 → PG00, JT caps)
+    # iki tarafta aynı → yapılandırmayla düzelmiyor. Sıradaki adım: eski 7.2.11 generation'ı boot edip
+    # betiği koş; 7.3'te bir boot nvidia.NVreg_ResmanDebugLevel=0 ile hangi kontrolün düştüğünü oku
+    # (RmCheckRtd3GcxSupport: GC6/GCOFF desteği, _PR3, sysfs config dosyası). nvidia ≥ 615.78 (resmî 7.3
+    # desteği) gelince ilk deneme o. İkincil engel: Zen RDD süreci /dev/nvidia0'ı açık tutuyor.
     powerManagement = {
       enable      = true;
       finegrained = true;
