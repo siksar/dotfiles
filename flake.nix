@@ -44,9 +44,11 @@
       url = "github:aethctl/Ryoku-on-NixOS";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.ryokuPackagesNixpkgs.follows = "nixpkgs";
-      # hermesAgent kendi nixpkgs'iyle sistem closure'una ikinci bir glibc (2.42) ve ~3,3 GiB
-      # kopya paket getiriyordu (değerlendirme/01); aynı pin'e bağlanır.
-      inputs.hermesAgent.inputs.nixpkgs.follows = "nixpkgs";
+      # hermesAgent.inputs.nixpkgs.follows = "nixpkgs" DENENDİ ve bırakıldı (21 Eki 2026):
+      # ikinci glibc 2.42 + ~3,3 GiB kopya paket gidiyor (drv closure'unda yalnız 2.44 kalıyor)
+      # AMA hermes upstream önbellek isabetini kaybeder: nix build --dry-run 28 → 1277 drv
+      # (nodejs-26 + uv2nix Python wheel'leri + ~700 npm tgz) yerel derleme çıkarıyor.
+      # Ryoku'nun kendi test ettiği pin kalır; derleme maliyetini kabul edersen satırı aç.
     };
 
     # niri cam efekti (kırılma/kenar ışığı/saçılma, hyprglass karşılığı): yalnız kaynak
