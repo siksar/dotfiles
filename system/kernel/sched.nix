@@ -43,8 +43,9 @@ let
       [ -w "$B" ] && [ "$(cat "$B" 2>/dev/null)" != "1" ] && echo 1 > "$B" 2>/dev/null || true
     fi
   '';
-  # OYUN ÇIKIŞI: fanı geri kuran birim aero-power-profile.service (ölü ad `|| true`'da yutulur);
-  # ham 0xED 0 yazma (balanced = 1); platform_profile düğümüne yaz ki EC + sürücü önbelleği senkron kalsın.
+  # OYUN ÇIKIŞI: fanı + ACBT'yi geri kuran birim aero-eg61h modülünün aero-power-profile.service'i
+  # (modül yoksa `|| true` yutar). Ham 0xED 0 yazma (balanced = 1); platform_profile düğümüne yaz ki
+  # EC + sürücü önbelleği senkron kalsın.
   gamePerfStop = pkgs.writeShellScript "game-perf-stop" ''
     # GR_CPUMAX işaret dosyasını ÖNCE temizle: aşağıdaki power-display onu okuyor,
     # kalırsa oyun bitmişken performance'ta bırakır.
@@ -120,8 +121,9 @@ in
     enableRenice = true;
     settings = {
       general = {
+        # nice -20: normal sınıfın tepesi, scx_lavd ağırlık olarak onurlandırır. Gerçek RT
+        # (SCHED_FIFO, softrealtime) bilinçli yok: scx_lavd'ı bypass eder, busy-loop'ta donma riski.
         renice = 20;
-                     # Gerçek RT değil: scx_lavd'ı bypass eder.
         ioprio = 0;
         inhibit_screensaver = 1;
       };
@@ -213,5 +215,5 @@ in
     vulkan-tools
     nvtopPackages.full
   ];
-  # gamescope bilinçli yok: bu hibritte çöküyor.
+  # gamescope burada değil: oyun başına sarmalayıcı lib/gamerun.nix (GR_GS), oturum usr/steam.nix.
 }

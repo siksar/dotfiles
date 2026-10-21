@@ -3,9 +3,12 @@
 # kendimiz çıkardık; köken ve yeniden üretme: linux/README.md.
 # xddxdd mkCachyKernel BİZİM pkgs'imizle çağrılır (kendi nixpkgs pin'i değil): derleyici, nvidia ve
 # dış modüller aynı clang'ı görür. Önbellek yok → her bump yerel derleme (~40-60 dk ThinLTO).
-{ lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, inputs, ... }:
 
 let
+  # A/B kolu (varsayılan KAPALI → varsayılan yolda drv değişmez). Açınca: CPU_MITIGATIONS=y ile
+  # yeniden derleme (~40-60 dk), boot, ölç; eski generation B kolu olur. Ayrıntı: linux/README.md.
+  mitigations = config.zixar.kernel.mitigations.enable;
   # Çekirdek araç zinciri LLVM 22: nixpkgs'in GCC 16 ile derlediği lld 21 kısmi bağlamada (`ld -r`)
   # adsız UNDEF semboller yazıyor (NixOS/nixpkgs#571232) → resolve_btfids bağlanmıyor, .ko'lar da
   # aynı yoldan geçiyor. Düzeltme lld 22'de. Yalnız çekirdek için: kernelPackages bu çekirdeğin
@@ -46,7 +49,10 @@ let
     lto = "thin";
     processorOpt = null; # MZEN5 aşağıda (CachyOS'ta yalnız MZEN4 var)
     hzTicks = "1000";
-    # NO_HZ_FULL: RCU_NOCB → RCU_LAZY zinciri bunu istiyor (lazy RCU boşta -0.88 W, power.nix).
+    # NO_HZ_FULL: zorunlu değil — RCU_NOCB_CPU "RCU_EXPERT || NO_HZ_FULL" ister ve CachyOS config'inde
+    # RCU_EXPERT=y (7.3 kernel/rcu/Kconfig:276). nohz_full= CPU'su verilmediği için çalışmada
+    # NO_HZ_IDLE gibi davranır (CONTEXT_TRACKING_USER yalnız derlenir). "−0.88 W lazy RCU" gerekçesi
+    # ölçülmemişti (power.nix, power.md 2026-09-01). NO_HZ_IDLE'a dönmek yeniden derleme ister; bump'ta düşün.
     tickrate = "full";
     preemptType = "full"; # PREEMPT_DYNAMIC: preempt=lazy|voluntary boot'ta denenebilir
     ccHarder = true;
@@ -69,11 +75,13 @@ let
       MAXSMP = lib.mkForce no;
       NR_CPUS = lib.mkForce (freeform "32");
 
-      # Güvenlik azaltmaları derleme zamanında da kapalı (mitigations=off kullanıcı kararı):
-      # retpoline/rethunk thunk'ları, SLS int3'leri ve call-depth-tracking'in fonksiyon başına
-      # 16 bayt dolgusu (CALL_PADDING) kalkar → daha sıkı I-cache. Geri açmak yeniden derleme ister.
-      CPU_MITIGATIONS = lib.mkForce no;
-      MITIGATION_SLS = lib.mkForce no;
+      # Güvenlik azaltmaları derleme zamanında kapalı — tek otorite burası (kullanıcı kararı, bilinçli
+      # risk; kazanç ÖLÇÜLMEDİ). Cmdline'daki mitigations= bu çekirdekte etkisiz ("Kernel compiled without
+      # mitigations, ignoring 'mitigations'"), o yüzden power.nix'ten kaldırıldı. Canlı (20 Eki 2026):
+      # spectre_v2, spec_store_bypass, spec_rstack_overflow, vmscape "Vulnerable".
+      # Kalkanlar: retpoline/rethunk thunk'ları, SLS int3'leri ve call-depth-tracking'in fonksiyon
+      # başına 16 bayt dolgusu (CALL_PADDING) → daha sıkı I-cache. A/B: zixar.kernel.mitigations.
+      CPU_MITIGATIONS = lib.mkForce (if mitigations then yes else no);
       # IBT Intel CET; Zen 5'te çekirdek IBT yok → her fonksiyondaki endbr64 boş yer kaplıyor.
       X86_KERNEL_IBT = lib.mkForce no;
 
@@ -116,21 +124,30 @@ let
       DRM_NOUVEAU = lib.mkForce no; # nvidia-open kullanılıyor; NixOS nouveau'yu zaten kara listeye alıyor
       CHROME_PLATFORMS = lib.mkForce no;
       SURFACE_PLATFORMS = lib.mkForce no;
+    } // lib.optionalAttrs (!mitigations) {
+      # A/B açık kolunda SLS CachyOS varsayılanına bırakılır (Kconfig: CPU_MITIGATIONS'a bağlı).
+      MITIGATION_SLS = lib.mkForce no;
     };
   };
 in
 {
-  boot.kernelPackages = pkgs.linuxPackagesFor kernel;
+  options.zixar.kernel.mitigations.enable = lib.mkEnableOption ''
+    derleme zamanı CPU güvenlik azaltmaları (CPU_MITIGATIONS=y) — yalnız A/B ölçümü için;
+    açmak çekirdeği yeniden derletir'';
 
-  # Toplama evresinde vmlinux (dev çıktısı) GC'ye gitmesin: kernel-afdo.sh profili boot edilen
-  # çekirdeğin vmlinux'undan üretir. Profil depoya girince sabitleme kalkar.
-  system.extraDependencies = lib.optional (!hasAfdoProfile) kernel.dev;
+  config = {
+    boot.kernelPackages = pkgs.linuxPackagesFor kernel;
 
-  boot.kernelParams = [
-    # Bus-lock #DB tuzağı: split_lock_mitigate=0 zaten gecikme cezası vermiyor ama her kilitli
-    # bölünmüş erişim yine trap. Eski oyunlar (Proton) bunu sık yapar.
-    "split_lock_detect=off"
-    # auditd yok (security.audit kapalı) → syscall audit bağlamı hiç kurulmasın.
-    "audit=0"
-  ];
+    # Toplama evresinde vmlinux (dev çıktısı) GC'ye gitmesin: kernel-afdo.sh profili boot edilen
+    # çekirdeğin vmlinux'undan üretir. Profil depoya girince sabitleme kalkar.
+    system.extraDependencies = lib.optional (!hasAfdoProfile) kernel.dev;
+
+    boot.kernelParams = [
+      # Bus-lock #DB tuzağı: split_lock_mitigate=0 zaten gecikme cezası vermiyor ama her kilitli
+      # bölünmüş erişim yine trap. Eski oyunlar (Proton) bunu sık yapar.
+      "split_lock_detect=off"
+      # auditd yok (security.audit kapalı) → syscall audit bağlamı hiç kurulmasın.
+      "audit=0"
+    ];
+  };
 }
