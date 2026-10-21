@@ -10,7 +10,6 @@
 -- ve aşmasız açılış denendi; buzlu görünüm ve yumuşaklık kayboldu (kullanıcı, 17 Eki) →
 -- Ryoku'nun %70'i ve ryokuBloom geri.
 
-local P = require("nixpaths")
 -- Değerler Kor Merkezi'nden (kor.lua, lib/kor/schema.json); varsayılanlar aşağıdaki yorumlardaki gibi.
 local kor = require("kor")
 local K = kor.K
@@ -19,10 +18,9 @@ local H = K.hypr
 hl.config({
     general = {
         gaps_in          = H.gaps_in, -- Kor pencere-arasi-bosluk (4)
-        -- Üst: Kairos adası dinlenme bandını (6 + 34 px) kendisi ayırır → 8.
-        -- Waybar adası exclusive değil → 30 px ada + 8. İkisinde de açılan ada
+        -- Üst: Kairos adası dinlenme bandını (6 + 34 px) kendisi ayırır → 8. Açılan ada
         -- pencerelerin üstüne düşer, yerleşim oynamaz.
-        gaps_out         = { top = P.bar == "kairos" and H.gaps_out or H.gaps_out + 30, right = H.gaps_out, bottom = H.gaps_out, left = H.gaps_out }, -- Kor bosluk-2 (8)
+        gaps_out         = { top = H.gaps_out, right = H.gaps_out, bottom = H.gaps_out, left = H.gaps_out }, -- Kor bosluk-2 (8)
         border_size      = H.border_size, -- Kor: aktif turuncu gradyan, pasif cizgi (#3a3029); renkler kor.after()
         resize_on_border = H.resize_on_border, -- kenardan/boşluktan tutup boyutlandır
         extend_border_grab_area = 8,

@@ -3,18 +3,16 @@
 # tema, hareket eğrileri) ryoku-shell daemon'u olmadan, yamalı quickshell'de
 # (ryoku-qs) koşar; pano yüzeyiyle (ryoku-bridge.nix) aynı yol.
 #
-# `hypr.bar = "waybar"` eski adaya (bar.nix + hypr-launcher) döner.
+# Tek bar budur: eski waybar adası (bar.nix, waybar-island.patch, hypr-launcher)
+# 13 Eki'den beri seçilmiyordu, 21 Eki silindi. Ryoku'ya bağımlılık: ryoku-units.nix.
 { config, lib, pkgs, inputs, osConfig ? { }, ... }:
 
 let
-  ryogami = osConfig.systemd.user.services.ryogami or null;
-  enabled = (osConfig.desktop.hyprland.enable or false) && ryogami != null;
+  ryoku = import ./ryoku-units.nix { inherit lib osConfig; };
+  enabled = (osConfig.desktop.hyprland.enable or false) && ryoku.available;
   target = config.wayland.systemd.target;
   scripts = import ./scripts.nix { inherit pkgs; };
   kor = import ../../../lib/kor { inherit pkgs; };
-
-  ryokuBin = name: lib.findFirst (lib.hasSuffix "-${name}/bin") (throw "ryogami PATH'inde ${name} yok")
-    (lib.splitString ":" ryogami.environment.PATH);
 
   # QML'in çağırdığı ikililer: PATH'e güvenmeden store yoluyla.
   paths = {
@@ -23,7 +21,7 @@ let
     fanStatus = lib.getExe scripts.fanStatus;
     screenshot = lib.getExe scripts.screenshot;
     colorPicker = [ (lib.getExe pkgs.hyprpicker) "--autocopy" "--format=hex" ];
-    ryogami = ryogami.serviceConfig.ExecStart or "ryogami";
+    ryogami = ryoku.ryogamiExec;
     uwsmApp = "${pkgs.uwsm}/bin/uwsm-app";
     uwsm = lib.getExe pkgs.uwsm;
     systemctl = "${pkgs.systemd}/bin/systemctl";
@@ -44,6 +42,10 @@ let
     + lib.concatStrings (lib.mapAttrsToList (n: v: "var ${n} = ${builtins.toJSON v};\n") paths)
   );
 
+  # Adanın bileşenleri: açık liste, glob değil — kairos/'a düşen taslak ya da eski bir
+  # dosya sessizce store'a girmesin. Giriş (island.qml) ayrı kopyalanır.
+  qmlFiles = [ "Bar.qml" "KorBar.qml" "KorSettings.qml" "Launcher.qml" "Sys.qml" "Tile.qml" "lib.js" ];
+
   # Ryoku'nun shell/ ağacı + ada. Giriş shell/ kökünde olmalı; bileşenler
   # shell/hyprisland/ altında ("../modules/bar/barstyles/kairos" oradan çözülür).
   islandShell = pkgs.runCommand "hypr-island-qml" { } (''
@@ -51,8 +53,8 @@ let
     cp -r ${inputs.ryoku}/ryoku/shell/quickshell/shell $out/shell
     chmod -R u+w $out/shell
     mkdir $out/shell/hyprisland
-    cp ${./kairos}/*.qml ${./kairos}/*.js $out/shell/hyprisland/
-    mv $out/shell/hyprisland/island.qml $out/shell/hypr-island.qml
+    cp ${./kairos/island.qml} $out/shell/hypr-island.qml
+    ${lib.concatMapStrings (f: "cp ${./kairos + "/${f}"} $out/shell/hyprisland/${f}\n") qmlFiles}
     cp ${pathsJs} $out/shell/hyprisland/Paths.js
     # Müzik balonu Ryoku'nun: gri kenar çizgisi yerine ada haplarıyla aynı cam zemin (Kor: yuzey-cam).
     m=$out/shell/modules/bar/barstyles/kairos/components/MusicSurface.qml
@@ -72,13 +74,7 @@ let
   '');
 in
 {
-  options.hypr.bar = lib.mkOption {
-    type = lib.types.enum [ "kairos" "waybar" ];
-    default = "kairos";
-    description = "UWSM Hyprland oturumunun barı: Kairos adası (kairos.nix) ya da eski waybar adası (bar.nix).";
-  };
-
-  config = lib.mkIf (enabled && config.hypr.bar == "kairos") {
+  config = lib.mkIf enabled {
     systemd.user.services.hypr-island = {
       Unit = {
         Description = "Kairos adası: bar + başlatıcı (yalnız Hyprland oturumu)";
@@ -87,7 +83,7 @@ in
         ConditionEnvironment = [ "WAYLAND_DISPLAY" "HYPRLAND_INSTANCE_SIGNATURE" ];
       };
       Service = {
-        ExecStart = "${ryokuBin "ryoku-qs"}/ryoku-qs -p ${islandShell}/shell/hypr-island.qml";
+        ExecStart = "${ryoku.qs} -p ${islandShell}/shell/hypr-island.qml";
         Environment = [ "QML_IMPORT_PATH=${islandShell}" "QML2_IMPORT_PATH=${islandShell}" ];
         Restart = "on-failure";
         RestartSec = 2;

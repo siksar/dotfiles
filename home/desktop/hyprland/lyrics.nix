@@ -6,15 +6,11 @@
 { config, lib, pkgs, osConfig ? { }, ... }:
 
 let
-  ryogami = osConfig.systemd.user.services.ryogami or null;
+  ryoku = import ./ryoku-units.nix { inherit lib osConfig; };
   # Kor Merkezi → Uygulamalar → Şarkı sözleri kartı.
-  enabled = (osConfig.desktop.hyprland.enable or false) && ryogami != null
+  enabled = (osConfig.desktop.hyprland.enable or false) && ryoku.available
     && (import ../../../lib/kor { inherit pkgs; }).v.apps.lyrics;
   target = config.wayland.systemd.target;
-
-  # ryoku-qs: Ryoku'nun QML modülleriyle sarılı quickshell (ryoku-bridge.nix'teki gibi).
-  ryokuQs = lib.findFirst (lib.hasSuffix "-ryoku-qs/bin") (throw "ryogami PATH'inde ryoku-qs yok")
-    (lib.splitString ":" ryogami.environment.PATH);
 in
 lib.mkIf enabled {
   systemd.user.services.hypr-lyrics = {
@@ -25,7 +21,7 @@ lib.mkIf enabled {
       ConditionEnvironment = "WAYLAND_DISPLAY";
     };
     Service = {
-      ExecStart = "${ryokuQs}/ryoku-qs -p ${./lyrics}/shell.qml";
+      ExecStart = "${ryoku.qs} -p ${./lyrics}/shell.qml";
       Restart = "on-failure";
       RestartSec = 2;
     };

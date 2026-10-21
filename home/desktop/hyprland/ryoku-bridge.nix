@@ -13,14 +13,11 @@
 { config, lib, pkgs, inputs, osConfig ? { }, ... }:
 
 let
-  ryogami = osConfig.systemd.user.services.ryogami or null;
-  enabled = (osConfig.desktop.hyprland.enable or false) && ryogami != null;
+  # Ryoku'nun sarılı paketleri ve ryogami birimi (ryoku-units.nix).
+  ryoku = import ./ryoku-units.nix { inherit lib osConfig; };
+  inherit (ryoku) ryogami;
+  enabled = (osConfig.desktop.hyprland.enable or false) && ryoku.available;
   target = config.wayland.systemd.target;
-
-  # Ryoku'nun sarılı paketleri ryogami biriminin PATH'inde; HM'de yeniden
-  # değerlendirilmez (ryoku.nix kendi nixpkgs sarmalayıcısıyla kuruyor).
-  ryokuBin = name: lib.findFirst (lib.hasSuffix "-${name}/bin") (throw "ryogami PATH'inde ${name} yok")
-    (lib.splitString ":" ryogami.environment.PATH);
 
   # Ryoku'nun shell/ ağacı + giriş dosyası. quickshell yapılandırma klasörü dışından
   # modül almıyor: giriş shell/ kökünde, Ryoku'nun shell.qml'inin yanında.
@@ -48,9 +45,6 @@ let
   };
 in
 lib.mkIf enabled {
-  # Super+V artık Ryoku'nun yüzeyi; cliphist'in ikinci bir geçmiş tutmasına gerek yok.
-  services.cliphist.enable = lib.mkForce false;
-
   systemd.user.services = {
     # NixOS'taki ryogami.service yalnız Ryoku oturumunda (RYOKU_SESSION=1) kalkar;
     # ad çakışmasın diye ayrı birim. KillMode varsayılan: oturum kapanınca seçici
@@ -90,7 +84,7 @@ lib.mkIf enabled {
         After = [ target "ryoku-clipd.service" ];
       };
       Service = {
-        ExecStart = "${ryokuBin "ryoku-qs"}/ryoku-qs -p ${clipShell}/shell/ryoku-clip.qml";
+        ExecStart = "${ryoku.qs} -p ${clipShell}/shell/ryoku-clip.qml";
         Environment = [ "QML_IMPORT_PATH=${clipShell}" "QML2_IMPORT_PATH=${clipShell}" ];
         Restart = "on-failure";
         RestartSec = 2;

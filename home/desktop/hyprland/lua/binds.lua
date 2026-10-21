@@ -23,13 +23,10 @@ end
 
 local function app(cmd) return hl.dsp.exec_cmd("uwsm-app -- " .. cmd) end
 local function run(cmd) return hl.dsp.exec_cmd(cmd) end
--- Başlatıcı arka planda hazır bekleyen bir süreç, süreç doğmaz. Kipler: apps | power.
--- Kairos adası (kairos.nix): global kısayol. Waybar adası: hypr-launcher'a soket2 olayı.
+-- Başlatıcı Kairos adasının içinde hazır bekler (kairos.nix), süreç doğmaz; global
+-- kısayolla açılır. Kipler: apps | power.
 local function launcher(mode)
-    if P.bar == "kairos" then
-        return hl.dsp.global("hypr-island:" .. (mode == "apps" and "launcher" or mode))
-    end
-    return hl.dsp.event("hypr-launcher " .. mode)
+    return hl.dsp.global("hypr-island:" .. (mode == "apps" and "launcher" or mode))
 end
 
 -------------------------------------------------------------------------------
@@ -164,7 +161,7 @@ bind(mod .. " + F1", function()
         -- Kor Merkezi değerlerine dön (eskiden sabit 5/10 yazıyordu, look.lua 4/8 iken).
         local H = K.hypr
         hl.config({
-            general    = { gaps_in = H.gaps_in, gaps_out = { top = P.bar == "kairos" and H.gaps_out or H.gaps_out + 30,
+            general    = { gaps_in = H.gaps_in, gaps_out = { top = H.gaps_out,
                                                    right = H.gaps_out, bottom = H.gaps_out, left = H.gaps_out } },
             decoration = { rounding = H.rounding, blur = { enabled = H.blur.enabled }, shadow = { enabled = H.shadow.enabled } },
             animations = { enabled = H.anim.enabled },

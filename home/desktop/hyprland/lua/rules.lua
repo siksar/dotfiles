@@ -190,41 +190,16 @@ hl.window_rule({
 })
 
 -------------------------------------------------------------------------------
--- KATMANLAR — bar, launcher, bildirim: bulanık cam
+-- KATMANLAR — bildirim, Kairos adası ve başlatıcısı: bulanık cam
 -------------------------------------------------------------------------------
 
 -- ignore_alpha: tamamen saydam piksellerin arkası bulanıklaştırılmaz → köşe
 -- yuvarlamalarının dışında "hayalet dikdörtgen" kalmaz.
 hl.layer_rule({
     name  = "glass",
-    match = { namespace = "^(waybar|notifications)$" },
+    match = { namespace = "^notifications$" },
     blur         = true,
     ignore_alpha = 0.2,
-})
-
--- Başlatıcı (hypr-launcher) adanın İÇİNDE açılır: zemini, bulanıklığı ve
--- büyüme hareketi waybar adasının; bu katman yalnız içeriği çizer ve kendi
--- solmasını kendisi yapar (launcher/style.css). Bulanıklık olsaydı ada iki kez
--- bulanırdı; Hyprland'in katman animasyonu da içeriği kaydırıp adadan koparırdı.
--- Tam ekranda kendi zeminini çizerken (.solo) de bulanık cam olsun diye blur
--- AÇIK, ama ignore_alpha yüksek: yarı saydam seçim/arama zemini bulanıklık
--- tetiklemesin, yalnız .solo'nun %90'lık zemini.
-hl.layer_rule({
-    name         = "launcher-island",
-    match        = { namespace = "^hypr-launcher$" },
-    no_anim      = true,
-    blur         = true,
-    ignore_alpha = 0.85,
-})
-
--- Waybar adası animasyonsuz: ada kendi boyutunu kare kare canlandırıyor
--- (waybar-island.patch). Katman animasyonu açıkken Hyprland yüzeyi eski/yeni
--- boyut arasında ESNETİYORDU — yazılar büyüyüp küçülüyor, ada seker gibi
--- görünüyordu (4 Eki 2026, karelerle doğrulandı).
-hl.layer_rule({
-    name  = "no-anim-bar",
-    match = { namespace = "^waybar$" },
-    no_anim = true,
 })
 
 -- Kairos adası ve başlatıcısı (kairos.nix): büyüme hareketi QML'in.

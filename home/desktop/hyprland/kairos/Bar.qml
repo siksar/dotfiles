@@ -1,7 +1,7 @@
 // Bir çıkışın ada penceresi. Pencere adanın en büyük hâlini baştan taşır ve hiç
 // yeniden boyutlanmaz; girişi yalnız gövdeye maskeler, yalnız dinlenme bandını
 // ayırır: döşeli pencereler hapı aşar, açılan kart onların üstüne taşar.
-// 17 Eki 2026: Kairos'un üç balonlu adası (Island.qml) yerine Kor adası (KorBar.qml).
+// 17 Eki 2026: Kairos'un üç balonlu adası yerine Kor adası (KorBar.qml); eski Island.qml zinciri 21 Eki silindi.
 
 import QtQuick
 import Quickshell

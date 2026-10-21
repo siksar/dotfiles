@@ -5,63 +5,11 @@ let
   enabled = osConfig.desktop.hyprland.enable or false;
   scripts = import ./scripts.nix { inherit pkgs; };
   inherit (config.stylix) fonts;
-  isl = import ./island.nix;
   # Kor Merkezi ayarları (lib/kor): boşta, bildirim, kilit, gece ışığı.
   kor = (import ../../../lib/kor { inherit pkgs; }).v;
   inherit (kor) idle notify lock sunset;
   # "07:00" → "7:00" (hyprsunset profili eskiden öyle yazılıydı; ikisi de geçerli).
   hm = t: lib.removePrefix "0" t;
-
-  # Renkler theme-sync.nix'ten; SIGUSR1 CSS'i yeniden yükler (launcher.py).
-  launcherCss = pkgs.writeText "hypr-launcher.css" (
-    ''
-      @import url("file://${config.xdg.cacheHome}/hypr-theme/colors.css");
-    ''
-    + ''
-      @define-color island alpha(@base00, 0.90);
-      @define-color tile alpha(@base02, 0.55);
-      @define-color tile-hover alpha(@base03, 0.55);
-    ''
-    + builtins.readFile ./launcher/style.css
-  );
-  launcherConfig = pkgs.writeText "hypr-launcher.json" (builtins.toJSON {
-    css = launcherCss;
-    inherit (isl) header;
-    inherit (isl.launcher) rowHeight iconSize restWidth leadMs closeLead;
-    inherit (isl) spring;
-    signal = 10;
-    iconTheme = "Adwaita";
-    modes = lib.mapAttrs (name: m: m // {
-      apps = {
-        placeholder = "Uygulama, pencere ya da komut ara…";
-        chip = "Başlat";
-        footer = [ [ "↵" "aç" ] [ "Tab" "eylemler" ] [ "=" "hesapla" ] [ ">" "komut" ] [ "Esc" "kapat" ] ];
-      };
-      clip = {
-        placeholder = "Panoda ara…";
-        chip = "Pano";
-        footer = [ [ "↵" "kopyala" ] [ "⇧ Del" "sil" ] [ "Esc" "kapat" ] ];
-      };
-      power = {
-        placeholder = "Güç…";
-        chip = "Güç";
-        footer = [ [ "↵" "seç" ] [ "Esc" "vazgeç" ] ];
-      };
-    }.${name}) isl.launcher.modes;
-    bin = {
-      uwsmApp = "${pkgs.uwsm}/bin/uwsm-app";
-      uwsm = lib.getExe pkgs.uwsm;
-      wlCopy = "${pkgs.wl-clipboard}/bin/wl-copy";
-      cliphist = lib.getExe pkgs.cliphist;
-      systemctl = "${pkgs.systemd}/bin/systemctl";
-      loginctl = "${pkgs.systemd}/bin/loginctl";
-      makoctl = "${pkgs.mako}/bin/makoctl";
-      dnd = lib.getExe scripts.dnd;
-      nightLight = lib.getExe scripts.nightLight;
-      screenshot = lib.getExe scripts.screenshot;
-      colorPicker = "${lib.getExe pkgs.hyprpicker} --autocopy --format=hex";
-    };
-  });
 
   hyprctl = "${osConfig.programs.hyprland.package or pkgs.hyprland}/bin/hyprctl";
   dpms = state: "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"${state}\" })'";
@@ -350,13 +298,7 @@ lib.mkIf enabled {
     Install.WantedBy = [ config.wayland.systemd.target ];
   };
 
-  services.cliphist = {
-    enable = true;
-    allowImages = true;
-    extraOptions = [ "-max-items" "500" ];
-  };
-
-  # nm-applet autostart'ını gölgele (Hidden=true): waybar ağ modülünün tekrarı.
+  # nm-applet autostart'ını gölgele (Hidden=true): ağ durumu Kairos adasında (KorBar), tepsi simgesi tekrar olurdu.
   xdg.configFile."autostart/nm-applet.desktop".text = ''
     [Desktop Entry]
     Type=Application
@@ -386,21 +328,5 @@ lib.mkIf enabled {
           identity = true;
         }
       ];
-  };
-
-  # Yalnız waybar adasıyla; Kairos adası kendi başlatıcısını taşır (kairos.nix).
-  systemd.user.services.hypr-launcher = lib.mkIf (config.hypr.bar == "waybar") {
-    Unit = {
-      Description = "hypr-launcher — adanın başlatıcısı (yalnız Hyprland oturumu)";
-      PartOf = [ config.wayland.systemd.target ];
-      After = [ config.wayland.systemd.target ];
-      ConditionEnvironment = [ "WAYLAND_DISPLAY" "HYPRLAND_INSTANCE_SIGNATURE" ];
-    };
-    Service = {
-      ExecStart = "${lib.getExe scripts.launcher} --config ${launcherConfig}";
-      Restart = "always";
-      RestartSec = 1;
-    };
-    Install.WantedBy = [ config.wayland.systemd.target ];
   };
 }
