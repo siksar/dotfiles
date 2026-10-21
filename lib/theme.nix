@@ -8,10 +8,10 @@ let
   # Aktif palet: kor | zixar-main | ergenekon | kanagawa-dragon | clouds-dusk
   inherit (korTheme) palette;
 
-  # Kor Merkezi'nde seçilen duvar kağıdı (lib/wallpapers/<ad>; svg resvg ile basılır). Boş = paletin.
   # svg → png basan ortak yardımcı (resvg).
   renderSvg = name: svg: pkgs.runCommand name { nativeBuildInputs = [ pkgs.resvg ]; } "resvg ${svg} $out";
 
+  # Kor Merkezi'nde seçilen duvar kağıdı (lib/wallpapers/<ad>; svg resvg ile basılır). Boş = paletin.
   chosenWallpaper =
     let p = ./wallpapers + "/${korTheme.wallpaper}"; in
     if korTheme.wallpaper == "" then null
