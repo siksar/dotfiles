@@ -60,7 +60,7 @@
     };
   };
 
-  outputs = inputs @ { nixpkgs, home-manager, stylix, ... }:
+  outputs = inputs @ { self, nixpkgs, home-manager, stylix, ... }:
     let
       system = "x86_64-linux";
       nixpkgsConfig = {
@@ -72,6 +72,9 @@
         specialArgs = { inherit inputs; };
         modules = [
           { nixpkgs.config = nixpkgsConfig; }
+          # Çalışan sistem hangi commit'ten: `nixos-version --configuration-revision`.
+          # Kirli ağaçta self.dirtyRev (<rev>-dirty) → commit edilmemiş switch'ler izlenir.
+          { system.configurationRevision = self.rev or self.dirtyRev or "unknown"; }
           ./configuration.nix
           stylix.nixosModules.stylix
           home-manager.nixosModules.home-manager

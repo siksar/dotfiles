@@ -45,9 +45,5 @@
   services.udev.packages = [ pkgs.game-devices-udev-rules ];
   hardware.uinput.enable = true;
 
-  # Proton-CachyOS binary cache (chaotic).
-  nix.settings = {
-    substituters = [ "https://nyx-cache.chaotic.cx/" ];
-    trusted-public-keys = [ "nyx-cache.chaotic.cx:dJxTrgMC3V3cFfyIiBQDQorG6k1LsqurH/srpMSq7qk=" ];
-  };
+  # Proton-CachyOS binary cache (chaotic): system/nix.nix'te tanımlı.
 }

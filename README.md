@@ -14,6 +14,24 @@ bash scripts/verify-context.sh                             # iki eval + statix +
 `/etc/nixos` bu repoya symlink. Pil watt'ı: `current_now × voltage_now / 1e12`
 (firmware `power_now` bildirmez).
 
+## Geri alma
+
+Kötü bir `switch` sonrası, en kolaydan en köklüye:
+
+1. **Açılışta (sistem açılmıyorsa):** Limine menüsünden önceki nesli seç (en fazla
+   `boot.generations` kadar, varsayılan 10; `lib/kor/schema.json`). Geçici, yeniden başlatınca
+   kaybolur; kalıcı yapmak için açılan sistemde aşağıdaki adım.
+2. **Çalışan sistemde:** `sudo nixos-rebuild switch --rollback` (bir önceki nesle döner ve
+   önyükleme girdisini de ona çevirir). Belirli nesil: `nixos-rebuild list-generations`, sonra
+   `sudo /nix/var/nix/profiles/system-<N>-link/bin/switch-to-configuration switch`.
+3. **Home Manager** ayrı nesil tutmaz (NixOS modülü olarak sistemle birlikte döner); tek tek
+   dosyalar için `*.hm-backup` yedeklerine bak. Standalone HM yolu yok (bkz. `flake.nix`).
+
+Hangi commit'ten çalıştığını görmek: `nixos-version --configuration-revision` (kirli ağaçta
+`<rev>-dirty`). Nesilleri temizlemek için `ngc` kullan: `nh clean all --keep 3 --keep-since 4d`
+(`nh clean all` tek başına yalnız 1 nesil bırakır, geri alma yolunu siler). ESP'deki eski
+systemd-boot girdisi güncellenmeyen donmuş bir kalıntıdır, yedek sayılmaz.
+
 ## Kor Merkezi
 
 Bar, başlatıcı, Hyprland, oturum ve Nix ayarlarının GUI'si; inşa et / test et / uygula
