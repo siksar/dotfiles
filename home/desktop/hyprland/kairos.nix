@@ -44,6 +44,10 @@ let
     + lib.concatStrings (lib.mapAttrsToList (n: v: "var ${n} = ${builtins.toJSON v};\n") paths)
   );
 
+  # Adanın bileşenleri: açık liste, glob değil — kairos/'a düşen taslak ya da eski bir
+  # dosya sessizce store'a girmesin. Giriş (island.qml) ayrı kopyalanır.
+  qmlFiles = [ "Bar.qml" "KorBar.qml" "KorSettings.qml" "Launcher.qml" "Sys.qml" "Tile.qml" "lib.js" ];
+
   # Ryoku'nun shell/ ağacı + ada. Giriş shell/ kökünde olmalı; bileşenler
   # shell/hyprisland/ altında ("../modules/bar/barstyles/kairos" oradan çözülür).
   islandShell = pkgs.runCommand "hypr-island-qml" { } (''
@@ -51,8 +55,8 @@ let
     cp -r ${inputs.ryoku}/ryoku/shell/quickshell/shell $out/shell
     chmod -R u+w $out/shell
     mkdir $out/shell/hyprisland
-    cp ${./kairos}/*.qml ${./kairos}/*.js $out/shell/hyprisland/
-    mv $out/shell/hyprisland/island.qml $out/shell/hypr-island.qml
+    cp ${./kairos/island.qml} $out/shell/hypr-island.qml
+    ${lib.concatMapStrings (f: "cp ${./kairos + "/${f}"} $out/shell/hyprisland/${f}\n") qmlFiles}
     cp ${pathsJs} $out/shell/hyprisland/Paths.js
     # Müzik balonu Ryoku'nun: gri kenar çizgisi yerine ada haplarıyla aynı cam zemin (Kor: yuzey-cam).
     m=$out/shell/modules/bar/barstyles/kairos/components/MusicSurface.qml
