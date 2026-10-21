@@ -35,6 +35,10 @@ in
       ProtectKernelModules = true;
       ProtectControlGroups = true;
       ProtectClock = true;
+      # ProtectClock örtük `DeviceAllow=char-rtc r` ekler → cihaz politikası kapanır, yalnız sözde
+      # aygıtlar (null/urandom…) açık kalır. Köprünün okuduğu hidraw (Fn raporu + kbd-rgb LampArray)
+      # ve yazdığı uinput açıkça izinli olmalı; yoksa open() EPERM ile ölür, Fn tuşları gider.
+      DeviceAllow = [ "char-hidraw rw" "/dev/uinput rw" ];
       ProtectHostname = true;
       LockPersonality = true;
       RestrictRealtime = true;
