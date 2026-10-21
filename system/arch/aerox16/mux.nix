@@ -18,11 +18,35 @@ let
         | bsdtar --uid 0 --gid 0 -cnf - -T - \
         | bsdtar --null -cf - --format=newc @- > "$out/acpi-aeromux.img"
     '';
+
+  # Root koşan iki oneshot için ortak sertleştirme. ProtectKernelTunables KASITLI yok: /proc/acpi
+  # salt-okunur olurdu ve acpi_call yazımı (WMBD/RXCM) kırılırdı. /dev yazılabilir kalır (gpu-* symlink).
+  hardening = {
+    NoNewPrivileges = true;
+    ProtectSystem = "strict";
+    ReadWritePaths = [ "/run/aero-mux" ];
+    ProtectHome = true;
+    PrivateTmp = true;
+    PrivateNetwork = true;
+    ProtectKernelModules = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    LockPersonality = true;
+    RestrictRealtime = true;
+    RestrictNamespaces = true;
+    RestrictSUIDSGID = true;
+    MemoryDenyWriteExecute = true;
+    SystemCallArchitectures = "native";
+  };
 in
 {
   boot.initrd.prepend = [ "${aeromuxSsdt}/acpi-aeromux.img" ];
 
   environment.systemPackages = [ aero-mux ];
+
+  # Birimler ProtectSystem=strict altında /run'a yazamaz → durum dizini önceden var olmalı.
+  systemd.tmpfiles.rules = [ "d /run/aero-mux 0755 root root -" ];
 
   # acpi_call (wmi.nix → aero-eg61h modülü yükler) + iki DRM kartı; DM'den (SDDM) önce bitmeli.
   systemd.services.aero-mux-detect = {
@@ -34,7 +58,7 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       ExecStart = "${aero-mux}/bin/aero-mux detect";
-    };
+    } // hardening;
   };
 
   systemd.services."aero-mux-set@" = {
@@ -42,7 +66,7 @@ in
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${aero-mux}/bin/aero-mux set %i";
-    };
+    } // hardening;
   };
 
   security.polkit.extraConfig = ''
