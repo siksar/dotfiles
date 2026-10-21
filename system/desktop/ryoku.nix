@@ -156,9 +156,11 @@ in
       browser = null;
       shell = "fish";
       # Docker/flatpak/vm yok: servis açarlar, sistemde kullanılmıyorlar.
+      # openrgb listede YOK: stok paket, system/drivers/input/openrgb.nix'teki AERO yamalı
+      # derlemeyi (0414:8104) PATH'te gölgeliyordu; udev kuralları da oradan gelir.
       optionalApps = [
         "prompt" "fastfetch" "yazi" "cli-tools" "git-tools" "pavucontrol"
-        "songrec" "openrgb" "upscale" "localsend" "gamescope" "gamemode" "mangohud"
+        "songrec" "upscale" "localsend" "gamescope" "gamemode" "mangohud"
       ];
       # /etc/nixos bu repoya symlink; Hub güncellemesi yalnız `ryoku` girdisini ilerletir.
       updateFlake = "/home/zixar/nixos-zixar";

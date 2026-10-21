@@ -48,8 +48,11 @@
     # niri cam efekti (kırılma/kenar ışığı/saçılma, hyprglass karşılığı): yalnız kaynak
     # dosyaları; sistemin pkgs.niri'sine postPatch ile uygulanır (ryoku.nix). flake=false:
     # kendi nixpkgs'i glibc/mesa uyumsuzluğu getirirdi (yukarıdaki Ryoku notu).
+    # Kullanımda: Ryoku niri katmanındaki user.kdl `liquid-glass` bloğu stok niri'de ayrışmaz.
+    # Rev sabit: 8 dosya sistemin niri'siyle birlikte derlendiği için `nix flake update`
+    # bunu sessizce ilerletip Rust derlemesini kırmasın; bilerek yükselt.
     niri-glass = {
-      url = "github:zaroutt/Niri-glass";
+      url = "github:zaroutt/Niri-glass/72ee16331994b43a9460b713b828a218a023a857";
       flake = false;
     };
 
