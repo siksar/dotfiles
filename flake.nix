@@ -96,6 +96,12 @@
           }
         ];
       };
+      # AERO Control (GTK3) tek başına: `nix build .#aero-control`. Sistemin pkgs'i ve
+      # modülün kullandığı aynı tanım → systemPackages'taki türetmeyle birebir aynı.
+      packages.${system}.aero-control =
+        inputs.self.nixosConfigurations.nixos.pkgs.callPackage
+          "${inputs.aero-eg61h}/nix/aero-control-gtk.nix" { };
+
       # Standalone homeConfigurations BİLEREK YOK: `nh home switch` paketleri ~/.nix-profile'a,
       # NixOS'taki HM /etc/profiles'a kurup öncekini siliyordu → her geçişte açık kabukların
       # starship yolu kırılıyordu (11 Eki). HM yalnız `nh os switch` ile.

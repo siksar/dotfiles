@@ -3,11 +3,11 @@
     "aero-eg61h": {
       "flake": false,
       "locked": {
-        "lastModified": 1790269356,
-        "narHash": "sha256-vwZQzaRm4IERn8KTgxHc3h/b8eV4ZIFf8J6MxzX/7oI=",
+        "lastModified": 1792520720,
+        "narHash": "sha256-vGMBNQLmRuOu/r0CxkuuK5iwTprVkDbeMFy51AvdVHs=",
         "ref": "refs/heads/master",
-        "rev": "a047d3f63923309c7148aabf98405b9a5e485cc7",
-        "revCount": 33,
+        "rev": "730071bc0d110433707237447025f165ed30d6d6",
+        "revCount": 34,
         "type": "git",
         "url": "file:///home/zixar/aero-eg61h"
       },

@@ -20,7 +20,7 @@
     gpuBoost.battery = 0;
 
     # input git+file: aero-eg61h'deki değişiklik commit + `nix flake update aero-eg61h` ister.
-    gui.enable = true;
+    # GUI (gui.enable) kullanıcı uygulaması olarak usr/aero-eg61h.nix'te.
   };
 
   # Çıplak Fn tuşu F20 gönderiyor, xkb onu XF86AudioMicMute'a eşliyor → kernel seviyesinde sustur.
