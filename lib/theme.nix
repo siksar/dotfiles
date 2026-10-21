@@ -8,12 +8,15 @@ let
   # Aktif palet: kor | zixar-main | ergenekon | kanagawa-dragon | clouds-dusk
   inherit (korTheme) palette;
 
+  # svg → png basan ortak yardımcı (resvg).
+  renderSvg = name: svg: pkgs.runCommand name { nativeBuildInputs = [ pkgs.resvg ]; } "resvg ${svg} $out";
+
   # Kor Merkezi'nde seçilen duvar kağıdı (lib/wallpapers/<ad>; svg resvg ile basılır). Boş = paletin.
   chosenWallpaper =
     let p = ./wallpapers + "/${korTheme.wallpaper}"; in
     if korTheme.wallpaper == "" then null
     else if pkgs.lib.hasSuffix ".svg" korTheme.wallpaper then
-      pkgs.runCommand "kor-wallpaper-${pkgs.lib.removeSuffix ".svg" korTheme.wallpaper}.png" { nativeBuildInputs = [ pkgs.resvg ]; } "resvg ${p} $out"
+      renderSvg "kor-wallpaper-${pkgs.lib.removeSuffix ".svg" korTheme.wallpaper}.png" p
     else p;
 
   # Seçenek adı → paket (schema.json'daki listeyle aynı).
@@ -39,9 +42,7 @@ let
   };
 
   # Kor duvar kağıdı tasarım tuvalindeki SVG'den basılır (2560x1600, panelin doğal boyutu).
-  korWallpaper = pkgs.runCommand "kor-wallpaper.png" { nativeBuildInputs = [ pkgs.resvg ]; } ''
-    resvg ${./wallpapers/kor.svg} $out
-  '';
+  korWallpaper = renderSvg "kor-wallpaper.png" ./wallpapers/kor.svg;
 
   wallpaper = {
     kor = korWallpaper;
@@ -49,6 +50,11 @@ let
     ergenekon = ./wallpapers/bonfire.png;
     kanagawa-dragon = ./wallpapers/kanagawa.png;
     clouds-dusk = ./wallpapers/clouds-dusk.jpg; # pexels, A. Taranenko
+  };
+
+  sans = {
+    package = sansFonts.${korTheme.fontSans};
+    name = korTheme.fontSans;
   };
 in
 {
@@ -73,14 +79,8 @@ in
       name = korTheme.fontMono;
     };
     # Lexend: arayüz varsayılanı (fontconfig sans/serif); Ryoku kabuğu da aynısını kullanır.
-    sansSerif = {
-      package = sansFonts.${korTheme.fontSans};
-      name = korTheme.fontSans;
-    };
-    serif = {
-      package = sansFonts.${korTheme.fontSans};
-      name = korTheme.fontSans;
-    };
+    sansSerif = sans;
+    serif = sans;
     emoji = {
       package = pkgs.noto-fonts-color-emoji;
       name = "Noto Color Emoji";
