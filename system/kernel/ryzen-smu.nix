@@ -1,5 +1,7 @@
-# ryzen_smu — SMU/SMN okuma kapısı; tüketicisi ~/aero-eg61h. postPatch CachyOS ad çakışmalarını ve
-# const imzalarını düzeltir. Çekirdek değişince REBOOT ister. '' '' içindeki her değişiklik modülü yeniden derletir.
+# ryzen_smu — SMU/SMN okuma kapısı (/sys/kernel/ryzen_smu_drv). Açılışta YÜKLENMEZ: 21 Eki 2026'da
+# depoda, ~/aero-eg61h'de, lib/ ve home/'da tüketici yok (grep). Paket kalır → elle: `sudo modprobe
+# ryzen_smu` (ryzenadj/pm_table denemeleri için). postPatch CachyOS ad çakışmalarını ve const
+# imzalarını düzeltir. '' '' içindeki her değişiklik modülü yeniden derletir.
 { config, ... }:
 
 let
@@ -77,5 +79,4 @@ let
 in
 {
   boot.extraModulePackages = [ ryzen-smu ];
-  boot.kernelModules = [ "ryzen_smu" ];
 }

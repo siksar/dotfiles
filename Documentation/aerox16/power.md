@@ -1,8 +1,8 @@
 # Güç — idle bütçesinin ölçüm defteri
 
-**4.28 W temiz idle tabanı bu repodaki sert kısıttır** (bkz.
-`system/kernel/sched.nix` başındaki tasarım notu). Bu dosya o sayının nereden
-geldiğini tutar.
+**Tarihsel taban.** 4.28 W temiz idle tabanı bir dönem sert kısıttı; kullanıcı bu
+kuralı kaldırdı (Eki 2026) ve atıf yapılan `sched.nix` notu artık yok. Bu dosya
+ölçümlerin nereden geldiğini tutan defterdir, bağlayıcı değildir.
 
 Ölçüm yöntemi: firmware `power_now` bildirmiyor, watt'ı elle hesapla —
 `current_now × voltage_now / 1e12`, kaynak `/sys/class/power_supply/BAT1/`.
@@ -37,15 +37,19 @@ Tüm ölçümler: pilde, 60Hz, %40 parlaklık, boost=0, EPP=power, temiz idle
 ## Doğrulanan kalıcı kazançlar
 
 - Pille boot → 60Hz + %40 parlaklık + blur/gölge/animasyon kapalı (boot+oturum servisleri)
-- CPU boost off, 2GHz tavan, iGPU dpm low, platform low-power, webcam hard-off
+- CPU boost off, 2GHz tavan, platform low-power, webcam hard-off
+- ~~iGPU dpm low~~ — ESKİ: 2026-10-05 A/B'si `low`'u +1678 mW buldu; repoda yazıcı yok,
+  canlıda `auto` (yalnız `scripts/power-ab.sh` geçici olarak dener).
 - aorus-laptop (gigabyte-laptop-wmi; 7 Eyl 2026'da `aero_eg61h` ile değişti): fan
-  idle'da 0 RPM (doğrulandı), CPU 34°C, şarj limiti %80, fan_mode EC default silent
+  idle'da 0 RPM (doğrulandı), CPU 34°C, fan_mode EC default silent. ESKİ: şarj limiti
+  bugün %100 (`system/arch/aerox16/wmi.nix` `chargeLimit`), fan AC'de responsive ~1850 RPM.
 - amdxdna blacklist, workqueue.power_efficient, pcie_port_pm=force, ABM4
 
 ## Kalan tüketimin dağılımı (tahmini, 4.28W)
 
 Panel+backlight %40 ~1.2-1.5W · SoC idle ~1.5-2W · WiFi (rtw89 PS on) ~0.3-0.5W
-· NVMe APST ~0.2-0.4W · RAM/EC/misc ~0.5W · dGPU D3cold ~0.05W
+· NVMe APST ~0.2-0.4W · RAM/EC/misc ~0.5W · dGPU D3cold ~0.05W (tahmin; 7.3 çekirdeğinden
+beri dGPU hiç uyumuyor, P8'de ~3 W — 2026-10-21 bölümü)
 
 ## Denenmedi / gelecek fikirler
 
@@ -90,7 +94,8 @@ listesinde"): böyle bir liste yok (v7.1 `quirks.c`'de 258a/22d4/0414 geçmiyor)
 O iki cihaz powertop'tan **sonra** yeniden enumere oldukları için (20:58:38,
 20:58:39) kazara `on` kalıyordu.
 
-**Uygulanan.** `power-tunables-restore.service` (`power.nix`) powertop'tan sonra
+**Uygulanan (ESKİ — powertop ve bu servis sonra tamamen kaldırıldı; aynı işi `power.nix`
+udev kuralları tek geçişte yapıyor).** `power-tunables-restore.service` (`power.nix`) powertop'tan sonra
 writeback'i ve üç girdi cihazının `power/control`'ünü geri yazıyor; udev kuralı
 hotplug için kalıyor. İlk sürüm `multi-user.target`'a asılıydı, sıralama döngüsüne
 girip sessizce hiç koşmadı (ölçüldü: 1500/auto kaldı) → `graphical.target`'a
@@ -346,6 +351,9 @@ TEO **elendi**: `cpuidle/current_governor` ikisinde de `menu`.
 İlk şüpheli **lazy RCU**. Canlıda `/sys/module/rcutree/parameters/enable_rcu_lazy`
 = `N` ve dosya `0444` → runtime'da açılamıyor. `power.nix`'e **tek değişken olarak**
 `rcutree.enable_rcu_lazy=1` eklendi; reboot sonrası aynı protokolle yeniden ölçülecek.
+**(2026-10-21 düzeltme:** o ölçüm hiç yapılmadı ve parametre tek başına ölüydü — lazy kuyruk
+yalnız offload edilmiş CPU'larda çalışır, `rcu_nocbs=` yoktu. +0.88 W bu parametreye
+ayrılmamış toplam farktır. Devamı 2026-10-21 bölümünde.)
 
 ### Sıradaki kaldıraç (henüz denenmedi)
 
@@ -442,3 +450,46 @@ kalıyor (girdi gecikmesine değecek bir kazanç yok), menu kalıyor, IRQ dağı
 **Çalışma anında kalan kol yok.** Sıradaki adaylar açılış gerektiriyor ve
 reboot'lu A/B ister: `preempt=voluntary` (CachyOS'ta PREEMPT_LAZY derlenmemiş)
 ve CachyOS ↔ nixpkgs çekirdeği farkının (+0.88 W, 2026-09-01) geri kalanı.
+
+---
+
+## 2026-10-21 — dGPU RTD3 gerilemesi, lazy RCU, ölü mitigations
+
+### dGPU 7.3 çekirdeğinden beri uyumuyor
+
+`scripts/dgpu-rtd3-probe.sh` (salt okunur, nvidia-smi yok). Canlı: `runtime_status=active`,
+`runtime_suspended_time=0`, `runtime_usage=1`, `/proc/driver/nvidia/gpus/*/power` →
+"Runtime D3 status: Not supported". Yapılandırma istiyor: `DynamicPowerManagement: 2`,
+`power/control=auto`, köprü GPP9'da `_PR3 → PG00`.
+
+Boot başına RTD3 uyanma vekili ("Enabling HDA controller" − askı sayısı; quirk yalnız GPU
+gücü kesilip gelince basar):
+
+| Boot | Çekirdek | uyanma |
+|---|---|---|
+| -13…-4 | 7.2.6 | 6-130 |
+| -3, -2 | 7.2.11 | 37, 17 |
+| -1, 0 | 7.3.0 | 0, 0 |
+
+Sürücü (615.71.09, 24 Eyl'den beri), NVreg modprobe satırları ve ACPI tabloları (SSDT9 override,
+NVJT caps) iki tarafta aynı → gerileme 7.3 çekirdeği + ona derlenmiş nvidia-open ile geldi;
+modprobe/udev ile düzelmiyor. Sürücüde "Not supported" = probe'da mode=NEVER: `_PR3` bulunamadı,
+sysfs config dosyası açılamadı (`nv_dynamic_power_available`) ya da GSP GC6/GCOFF desteği vermedi
+(`RmCheckRtd3GcxSupport`). Hangisi olduğu yalnız bir boot `nvidia.NVreg_ResmanDebugLevel=0` ile
+görülür. İkincil: Zen tarayıcısının RDD süreci `/dev/nvidia0`'ı açık tutuyor (RTD3 dönünce
+askıyı engeller). Pilde bedel ~3 W.
+
+### Lazy RCU etkin kılındı, ölçüm bekliyor
+
+`rcu_nocbs=all` eklendi (power.nix). Ölçüm reboot'lu: `scripts/rcu-lazy-ab.sh status|measure|report`;
+B kolu = Limine'de `rcu_nocbs=all`'u silerek bir boot. Kazanç yoksa iki parametre birlikte gider.
+
+### mitigations=off kaldırıldı
+
+`CPU_MITIGATIONS=n` ile derlenen çekirdek parametreyi yok sayıyordu. Karar derleme zamanında
+(`linux.nix`); "~%3-7" ölçülmedi. A/B: `zixar.kernel.mitigations.enable` (linux/README.md).
+
+### Pil maskesi ölçüm bekliyor
+
+`cpu-hybrid.md` iso-frekans turu Zen5c'yi ×1,10 enerji buldu; sistem düzeyi A/B
+`sudo bash scripts/battery-mask-ab.sh` (boşta + çok iş parçacıklı sabit iş, J).

@@ -18,8 +18,9 @@ in
   boot.initrd.verbose  = false;
 
   boot.kernelParams = [
-    # Güvenlik azaltmaları KAPALI (kullanıcı kararı, ~%3-7 kazanç).
-    "mitigations=off"
+    # mitigations= YOK: azaltmalar derleme zamanında kapalı (linux.nix CPU_MITIGATIONS=n), çekirdek
+    # cmdline'ı yok sayıyordu ("Kernel compiled without mitigations, ignoring 'mitigations'").
+    # Eski "~%3-7 kazanç" ölçülmemişti; A/B için linux.nix zixar.kernel.mitigations.
 
     "amd_pstate=active"
     # amdgpu.gfx_off diye parametre yok (kernel reddeder).
@@ -28,7 +29,12 @@ in
     # zswap kapalı: zram ile çift sıkıştırma olmasın.
     "zswap.enabled=0"
 
-    # lazy RCU: CachyOS kapalı getiriyor (+0.88 W boşta); yalnız boot parametresi.
+    # lazy RCU (CachyOS RCU_LAZY_DEFAULT_OFF=y → boot parametresiyle açılır). Lazy kuyruk YALNIZ
+    # offload edilmiş (nocb) CPU'larda çalışır (7.3 kernel/rcu/Kconfig:349, tree.c __call_rcu_common):
+    # 21 Eki 2026'ya kadar rcu_nocbs= yoktu, rcuo iş parçacığı 0 → parametre ölüydü ve "+0.88 W"
+    # (2026-09-01, iki çekirdeğin toplam farkı) ona hiç ayrılmamıştı. rcu_nocbs=all ile etkin;
+    # ölçüm (reboot'lu A/B): scripts/rcu-lazy-ab.sh. Kazanç çıkmazsa ikisini birden sil.
+    "rcu_nocbs=all"
     "rcutree.enable_rcu_lazy=1"
 
     "nowatchdog"  # soft + NMI watchdog ikisi de kapalı (nmi_watchdog=0 alt kümesiydi)
