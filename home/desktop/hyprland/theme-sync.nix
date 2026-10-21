@@ -21,8 +21,8 @@ let
   });
 
   # ryoku-shell (matugen-preview) ve matugen: Ryoku'nun kendi ryogami biriminin PATH'i
-  # (system/desktop/ryoku.nix'in sarılı paketleri; HM'de ayrıca değerlendirilmez).
-  ryokuPath = osConfig.systemd.user.services.ryogami.environment.PATH or "";
+  # (ryoku-units.nix; system/desktop/ryoku.nix'in sarılı paketleri).
+  ryokuPath = (import ./ryoku-units.nix { inherit lib osConfig; }).ryogami.environment.PATH or "";
 
   sync = pkgs.writeShellApplication {
     name = "hypr-theme-sync";
