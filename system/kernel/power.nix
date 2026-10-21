@@ -49,7 +49,8 @@ in
     "rd.systemd.show_status=false"
     "rd.udev.log_level=3"
     "udev.log_priority=3"
-    "boot.shell_on_fail"
+    # boot.shell_on_fail bilerek YOK: kök bağlanamazsa initrd'de parolasız root kabuğu açar;
+    # LUKS ile birlikte kilit sonrası fiziksel erişimde açık kapıdır. Bkz. Documentation/luks-secureboot.md.
   ];
 
   # HDA power_save'in tek tanımı burası (cmdline'da kopyası yok). mkOrder 2000: Ryoku

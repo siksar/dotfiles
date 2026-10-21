@@ -15,6 +15,10 @@ in
     # Ayrı UEFI entry; systemd-boot ESP'de yedek olarak kalır (F12 → Linux Boot Manager).
     efiInstallAsRemovable = false;
 
+    # Önyükleme sertleştirmesi (enableEditor varsayılanı false: init=/bin/sh ile root alınamaz).
+    # Secure Boot + LUKS planı: Documentation/luks-secureboot.md (secureBoot.enable ve
+    # panicOnChecksumMismatch anahtar üretilip firmware'e kaydedilmeden AÇILMAMALI).
+
     extraConfig = ''
       timeout: ${toString boot.timeout}
       interface_resolution: 2560x1600
