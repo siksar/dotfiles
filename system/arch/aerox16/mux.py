@@ -45,7 +45,16 @@ def acpi(expr):
 
 
 def cmos_raw():
-    return acpi(f"\\_SB.PCI0.AMW0.RXCM 0x{CMOS_IDX:x}")
+    raw = acpi(f"\\_SB.PCI0.AMW0.RXCM 0x{CMOS_IDX:x}")
+    # Buffer/başka tür dönerse `raw & 1` TypeError'a düşerdi (main yalnız RuntimeError/OSError yakalar).
+    if not isinstance(raw, int):
+        raise RuntimeError(f"RXCM beklenmeyen çıktı: {raw!r}")
+    return raw
+
+
+def read_text(path):
+    with open(path) as f:
+        return f.read().strip()
 
 
 def edpw():
@@ -74,7 +83,7 @@ def panel_owner(cs):
     for drv, (_, edp) in cs.items():
         for c in edp:
             try:
-                if open(f"{DRM}/{c}/status").read().strip() == "connected":
+                if read_text(f"{DRM}/{c}/status") == "connected":
                     return drv
             except OSError:
                 pass
@@ -119,15 +128,19 @@ def cmd_detect():
             os.symlink(cs[drv][0], path)
             links[role] = cs[drv][0]
     st = {"mode": mode, "panel": owner, "cmos": raw, "edpw": edpw(), "links": links}
-    with open(STATE, "w") as f:
+    # Atomik yaz: status (root'suz) yarım JSON okumasın.
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
         json.dump(st, f)
+    os.replace(tmp, STATE)
     print(f"aero-mux: mod={mode} panel={owner} cmos={raw} edpw={st['edpw']} {links}")
 
 
 def cmd_status():
     st = {}
     try:
-        st = json.load(open(STATE))
+        with open(STATE) as f:
+            st = json.load(f)
     except (OSError, ValueError):
         pass
     live = panel_owner(cards())
@@ -140,7 +153,9 @@ def cmd_status():
     want = NAMES[raw & 1]
     applied = bool(raw & 0x80)
     if os.geteuid() != 0 and os.path.exists(RUN_DIR + "/pending"):
-        want, applied = open(RUN_DIR + "/pending").read().strip(), False
+        want, applied = read_text(RUN_DIR + "/pending"), False
+        if want not in MODES:  # bozuk dosya LABEL[want] KeyError'una düşmesin
+            want = NAMES[raw & 1]
     if applied or want == cur:
         print(f"BIOS isteği: {LABEL[want]} (uygulandı)")
     else:
@@ -164,8 +179,10 @@ def cmd_set(mode, reboot):
         if raw != v:
             die(f"CMOS doğrulanamadı: 0x{raw:02x} != 0x{v:02x}")
         os.makedirs(RUN_DIR, exist_ok=True)
-        with open(RUN_DIR + "/pending", "w") as f:
+        tmp = RUN_DIR + "/pending.tmp"
+        with open(tmp, "w") as f:
             f.write(mode)
+        os.replace(tmp, RUN_DIR + "/pending")
     print(f"Sonraki açılış: {LABEL[mode]}")
     if reboot:
         print("Yeniden başlatılıyor…")
