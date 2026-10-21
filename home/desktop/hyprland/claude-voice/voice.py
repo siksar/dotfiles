@@ -26,13 +26,20 @@
 # Neden CDP: claude.ai'de sesli modu başlatan URL parametresi ya da klavye
 # kısayolu yok; JS'ten .click() de yetmiyor (sayfa güvenilir kullanıcı hareketi
 # istiyor). Input.dispatchMouseEvent tarayıcı düzeyinde gerçek tıklama üretir.
-# Port yalnız 127.0.0.1'e bağlı ve yalnız bu profile ait.
+#
+# CDP TCP portundan değil boru (--remote-debugging-pipe) üzerinden: Chromium
+# fd 3'ten komut okur, fd 4'e yanıt yazar. Eskiden 127.0.0.1:9333 açıktı; loopback
+# UID sınırı değil, aynı ağ ad alanındaki her süreç kimliksiz bağlanıp claude.ai
+# oturumunu/çerezleri okuyabiliyordu (06-ag-guvenlik.md, 08-arayuz-kodu.md F-3).
+# Boru yalnız bu sürecin elinde; port kalmadığından "porta başka Chromium
+# geçti mi" denetimi de gereksiz. Servis ölünce boru kapanır, Chromium da çıkar.
 #
 # Claude Desktop (Electron) kullanılamadı: --remote-debugging-port'u kendisi
 # reddediyor, Quick Entry pop-up'ı da kodda yalnız macOS'a açık.
 import fcntl
 import json
 import os
+import queue
 import shutil
 import signal
 import socket
@@ -40,9 +47,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
-
-import websocket
 
 CHROMIUM = "@chromium@"
 EXTENSION = "@extension@"
@@ -50,7 +54,6 @@ SESSION_JS = @session_js@
 PROFILE = os.path.join(
     os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), "claude-voice", "chromium"
 )
-PORT = 9333
 # Chromium Wayland'de app_id'yi --app adresinden türetir (--class yok sayılır):
 # adres değişirse sınıf da değişir, rules.lua ve lua/voice.lua'daki eşleşme de.
 # Sohbet penceresi aynı sınıfta; ilk başlığı "about:blank" olduğundan ayrılır.
@@ -93,20 +96,123 @@ def wait(fn, timeout, step=0.2):
 
 # ---- sayfa (CDP) ----------------------------------------------------------
 
+class CDP:
+    """--remote-debugging-pipe istemcisi: ileti = JSON + NUL, tek bağlantı.
+
+    Sayfalara Target.attachToTarget(flatten) ile oturum açılır; komut ve olaylar
+    sessionId taşır. Okuyucu iş parçacığı yanıtları id'ye göre bekleyene,
+    olayları oturumun kuyruğuna dağıtır. Boru kapanınca (Chromium öldü) bekleyen
+    her çağrı ve kuyruk ConnectionError ile uyanır.
+    """
+
+    def __init__(self, rfd, wfd):
+        self.rfd, self.wfd = rfd, wfd
+        self.lock = threading.Lock()
+        self.n = 0
+        self.pending = {}   # id → [Event, yanıt]
+        self.queues = {}    # sessionId → Queue (None = oturum bitti)
+        self.closed = False
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        buf = b""
+        while True:
+            try:
+                chunk = os.read(self.rfd, 1 << 16)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                break
+            buf += chunk
+            *msgs, buf = buf.split(b"\0")
+            for m in msgs:
+                try:
+                    self._dispatch(json.loads(m))
+                except ValueError:
+                    continue
+        with self.lock:
+            self.closed = True
+            waiters, self.pending = list(self.pending.values()), {}
+            qs, self.queues = list(self.queues.values()), {}
+        for w in waiters:
+            w[0].set()
+        for q in qs:
+            q.put(None)
+
+    def _dispatch(self, msg):
+        if "id" in msg:
+            with self.lock:
+                w = self.pending.pop(msg["id"], None)
+            if w:
+                w[1] = msg
+                w[0].set()
+            return
+        if msg.get("method") == "Target.detachedFromTarget":
+            sid = msg.get("params", {}).get("sessionId")
+            with self.lock:
+                q = self.queues.pop(sid, None)
+            if q:
+                q.put(None)
+            return
+        with self.lock:
+            q = self.queues.get(msg.get("sessionId"))
+        if q:
+            q.put(msg)
+
+    def call(self, method, session=None, timeout=15, **params):
+        w = [threading.Event(), None]
+        with self.lock:
+            if self.closed:
+                raise ConnectionError("CDP borusu kapalı")
+            self.n += 1
+            n = self.n
+            self.pending[n] = w
+            msg = {"id": n, "method": method, "params": params}
+            if session:
+                msg["sessionId"] = session
+            data = json.dumps(msg).encode() + b"\0"
+            # Kilit altında: iki iş parçacığının iletileri boruda karışmasın.
+            try:
+                while data:
+                    data = data[os.write(self.wfd, data):]
+            except OSError:
+                self.pending.pop(n, None)
+                raise
+        if not w[0].wait(timeout):
+            with self.lock:
+                self.pending.pop(n, None)
+            raise TimeoutError(f"CDP {method} yanıt vermedi")
+        if w[1] is None:
+            raise ConnectionError("CDP borusu kapandı")
+        return w[1].get("result", {})
+
+    def listen(self, session):
+        q = queue.Queue()
+        with self.lock:
+            if self.closed:
+                raise ConnectionError("CDP borusu kapalı")
+            self.queues[session] = q
+        return q
+
+    def forget(self, session):
+        with self.lock:
+            self.queues.pop(session, None)
+
+
 class Page:
-    def __init__(self, timeout=20, step=0.2):
+    def __init__(self, cdp, timeout=20, step=0.2):
+        self.cdp = cdp
         target = wait(self._target, timeout, step)
         if not target:
             raise RuntimeError("claude.ai sekmesi bulunamadı")
-        self.ws = websocket.create_connection(target["webSocketDebuggerUrl"], timeout=15, suppress_origin=True)
-        self.n = 0
+        self.session = cdp.call("Target.attachToTarget", targetId=target["targetId"], flatten=True).get("sessionId")
+        if not self.session:
+            raise RuntimeError("claude.ai sekmesine bağlanılamadı")
+        # Kuyruk ilk komuttan önce: Runtime.enable'dan sonraki hiçbir olay kaçmasın.
+        self.events = cdp.listen(self.session)
 
-    @staticmethod
-    def _target():
-        try:
-            targets = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json", timeout=1))
-        except OSError:
-            return None
+    def _target(self):
+        targets = self.cdp.call("Target.getTargets", timeout=2).get("targetInfos", [])
         # Uygulama arka planda başka claude.ai sayfaları da açabiliyor (artifact
         # önizlemesi); sohbet penceresi about:blank. Yalnız asıl sayfa.
         for t in targets:
@@ -115,15 +221,17 @@ class Page:
         return None
 
     def call(self, method, **params):
-        self.n += 1
-        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
-        while True:
-            r = json.loads(self.ws.recv())
-            if r.get("id") == self.n:
-                return r.get("result", {})
+        return self.cdp.call(method, session=self.session, **params)
+
+    def recv(self):
+        """Sıradaki olay; oturum ya da boru bittiyse ConnectionError."""
+        msg = self.events.get()
+        if msg is None:
+            raise ConnectionError("sayfa oturumu kapandı")
+        return msg
 
     def js(self, expr):
-        return self.call("Runtime.evaluate", expression=expr, returnByValue=True)["result"].get("value")
+        return self.call("Runtime.evaluate", expression=expr, returnByValue=True).get("result", {}).get("value")
 
     def click(self, finder, timeout=15, alive=lambda: True):
         """finder: tıklanacak öğenin merkezini {x,y} döndüren JS ifadesi."""
@@ -135,9 +243,10 @@ class Page:
         return True
 
     def close(self):
+        self.cdp.forget(self.session)
         try:
-            self.ws.close()
-        except websocket.WebSocketException:
+            self.cdp.call("Target.detachFromTarget", sessionId=self.session, timeout=3)
+        except OSError:
             pass
 
 
@@ -165,7 +274,8 @@ STOP = center(STOP_BUTTON)
 # kalan başlatma, yeni istek gelince bırakılır.
 
 class Voice:
-    def __init__(self):
+    def __init__(self, cdp):
+        self.cdp = cdp
         self.want = None
         self.cond = threading.Condition()
         threading.Thread(target=self._run, daemon=True).start()
@@ -186,16 +296,17 @@ class Voice:
                     self._start()
                 elif want == "hide":
                     self._stop()
-            except (RuntimeError, OSError, websocket.WebSocketException) as e:
+            except (RuntimeError, OSError) as e:
                 log(want, "başarısız:", e)
 
     def _alive(self):
         return self.want is None  # yeni istek gelmediyse süren iş geçerli
 
     def _start(self):
-        p = Page()
+        p = Page(self.cdp)
         try:
-            p.call("Browser.grantPermissions", origin="https://claude.ai", permissions=["audioCapture"])
+            # Browser alanı tarayıcı hedefinde: oturumsuz gönderilir.
+            self.cdp.call("Browser.grantPermissions", origin="https://claude.ai", permissions=["audioCapture"])
             p.js("window.__claudeVoiceReset && window.__claudeVoiceReset()")
             if p.js(VOICE_ON):
                 return
@@ -214,7 +325,7 @@ class Voice:
             p.close()
 
     def _stop(self):
-        p = Page(timeout=3)
+        p = Page(self.cdp, timeout=3)
         try:
             if p.js(VOICE_ON):
                 p.click(STOP, timeout=3)
@@ -305,15 +416,33 @@ def kill_strays():
 
 
 def launch():
+    """Chromium'u başlat; (süreç, CDP) döndürür.
+
+    Boru uçları çocukta tam fd 3'e (Chromium okur) ve fd 4'e (Chromium yazar)
+    konmalı. pass_fds numarayı korur, yeniden numaralamaz: preexec_fn uçları
+    önce ≥10'a kopyalar (biri zaten 3/4 olabilir), sonra dup2 eder. dup2'nin
+    ürettiği fd miras alınır; Python'un açtığı diğer her fd PEP 446 gereği
+    O_CLOEXEC, o yüzden close_fds=False sızıntı yapmaz (True olsa 3/4'ü de
+    kapatırdı). preexec_fn iş parçacığı yokken güvenli: launch() ilk iş
+    parçacığından (Voice, CDP okuyucu) önce çağrılır.
+    """
     kill_strays()
     clean_profile()
-    return subprocess.Popen(
+    to_chrome_r, to_chrome_w = os.pipe()
+    from_chrome_r, from_chrome_w = os.pipe()
+
+    def fds():
+        a = fcntl.fcntl(to_chrome_r, fcntl.F_DUPFD_CLOEXEC, 10)
+        b = fcntl.fcntl(from_chrome_w, fcntl.F_DUPFD_CLOEXEC, 10)
+        os.dup2(a, 3)
+        os.dup2(b, 4)
+
+    proc = subprocess.Popen(
         [
             CHROMIUM,
             f"--user-data-dir={PROFILE}",
             f"--app={URL}",
-            f"--remote-debugging-port={PORT}",
-            "--remote-debugging-address=127.0.0.1",
+            "--remote-debugging-pipe",
             f"--load-extension={EXTENSION}",
             # Chromium 137+ --load-extension'ı varsayılan olarak yok sayıyor.
             "--disable-features=DisableLoadExtensionCommandLineSwitch",
@@ -335,29 +464,25 @@ def launch():
             # --use-file-for-fake-audio-capture=soru.wav%noloop". Desktop.md "Test".
             *os.environ.get("CLAUDE_VOICE_EXTRA_FLAGS", "").split(),
         ],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        close_fds=False,
+        preexec_fn=fds,
     )
+    os.close(to_chrome_r)
+    os.close(from_chrome_w)
+    return proc, CDP(from_chrome_r, to_chrome_w)
 
 
-def browser_id():
-    """Çalışan Chromium'un kimliği (DevTools tarayıcı uç noktası; her açılışta yeni)."""
-    try:
-        return json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/version", timeout=1))["webSocketDebuggerUrl"]
-    except (OSError, ValueError, KeyError):
-        return None
-
-
-def attach(expect=None, timeout=60):
+def attach(cdp, timeout=60):
     """Asıl sayfaya bağlan, oturum betiğini kur (her bağlantıda yeniden).
 
-    expect: yeniden bağlanırken beklenen tarayıcı kimliği. Port 9333'te artık
-    başka bir Chromium varsa (ör. servisin yeni örneği) ona bağlanılmaz: iki
-    servis aynı sayfada sesli modu aynı anda açıp kapatmaya çalışıyordu.
+    Eskiden port 9333'e başka bir Chromium (servisin yeni örneği) geçmiş mi diye
+    tarayıcı kimliği denetleniyordu: iki servis aynı sayfayı yönetiyordu. Borunun
+    öbür ucu yalnız bu sürecin Chromium'u; o yol artık yok.
     """
-    if expect and browser_id() != expect:
-        raise RuntimeError("port başka bir Chromium'a geçmiş")
-    page = Page(timeout=timeout, step=0.1)
+    page = Page(cdp, timeout=timeout, step=0.1)
     page.call("Page.enable")
     # Bağlantı açık kaldıkça geçerli (servis bağlantıyı hiç kapatmıyor).
     page.call("Emulation.setDefaultBackgroundColorOverride", color=BOX_RGB)
@@ -368,7 +493,6 @@ def attach(expect=None, timeout=60):
     page.call("Runtime.addBinding", name="claudeVoice")
     page.call("Page.addScriptToEvaluateOnNewDocument", source=SESSION_JS)
     page.call("Runtime.evaluate", expression=SESSION_JS)
-    page.ws.settimeout(None)
     return page
 
 
@@ -387,11 +511,10 @@ def daemon():
     # (app-org.chromium.Chromium-*.scope) servisle birlikte ölmüyor; finally
     # bloğu onu kapatabilsin diye SIGTERM sıradan bir çıkışa çevrilir.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    chromium = launch()
-    voice = Voice()
+    chromium, cdp = launch()
+    voice = Voice(cdp)
     try:
-        page = attach()
-        me = browser_id()
+        page = attach(cdp)
         threading.Thread(target=hypr_events, args=(voice,), daemon=True).start()
         # Servis tuşla başlatıldıysa hap çoktan görünür olabilir (Lua gösterdi,
         # ama olayı dinleyen yoktu): sesli modu şimdi aç.
@@ -402,8 +525,8 @@ def daemon():
 
         while True:
             try:
-                msg = json.loads(page.ws.recv())
-            except (websocket.WebSocketException, OSError) as e:
+                msg = page.recv()
+            except OSError as e:
                 # Sayfa bağlantısı koptu ama Chromium yaşıyorsa yeniden bağlan
                 # (sayfa yenilendi); yalnız Chromium ölünce çık (systemd yeniden
                 # başlatır). Hap penceresi kapandıysa (Chromium pencere kalmayınca
@@ -412,7 +535,7 @@ def daemon():
                 if chromium.poll() is not None:
                     raise
                 log("sayfa bağlantısı koptu, yeniden bağlanılıyor:", e)
-                page = attach(expect=me, timeout=1.5)
+                page = attach(cdp, timeout=1.5)
                 continue
             if msg.get("method") != "Runtime.bindingCalled":
                 continue
@@ -428,7 +551,7 @@ def daemon():
             width = event.get("width")
             if isinstance(width, int) and WIDTH_MIN <= width <= WIDTH_MAX:
                 subprocess.run(["hyprctl", "eval", f"claude_voice_width({width})"], capture_output=True)
-    except (websocket.WebSocketException, OSError, RuntimeError) as e:
+    except (OSError, RuntimeError) as e:
         log("çıkılıyor:", e)
     finally:
         chromium.terminate()
