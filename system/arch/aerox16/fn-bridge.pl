@@ -30,7 +30,9 @@ my $DEBOUNCE = 0.25;   # s — Fn+F9 tek basışta iki özdeş rapor gönderiyor
 # --user ile açıkça verilir (systemd birimi böyle çağırır); elle çalıştırmada
 # sudo'nun SUDO_USER'ı yeter.
 my ($UIDX) = grep { $ARGV[$_] eq '--user' } 0..$#ARGV;
-my $USER = defined $UIDX ? $ARGV[$UIDX + 1] : ($ENV{SUDO_USER} // 'zixar');
+my $USER = defined $UIDX ? ($ARGV[$UIDX + 1] // '') : ($ENV{SUDO_USER} // 'zixar');
+# $USER kabuk komut satırına (run/runuser) giriyor → yalnız geçerli hesap adı kabul.
+die "geçersiz --user: '$USER'\n" unless $USER =~ /\A[a-z_][a-z0-9_-]{0,31}\z/;
 
 # 0xFF02 kodu → evdev tuşu + (--act için) eylem. Kodlar fn-probe.pl ölçümünden
 # (16 Eyl 2026). Eylem alanı bir alt program: yalnız --act ile çağrılır.
@@ -172,19 +174,34 @@ printf("sanal klavye hazır — %s modu, köprü çalışıyor (Ctrl-C bitirir)\
 	$ACT ? "TUŞ + EYLEM" : "yalnız tuş");
 # Güvenlik ağı: --act touchpad.i kapatmışken köprü ölürse kullanıcı touchpad.siz
 # kalır. Çıkışta geri bağla — kapatma kararı köprüye ait, kalıcılığı değil.
-$SIG{INT} = $SIG{TERM} = sub {
+# Hem sinyalde hem die'da (ör. hidraw okuma hatası) çalışsın diye END'e de bağlı;
+# $temiz çift çalışmayı engeller.
+my $temiz = 0;
+sub cikis_temizligi {
+	return if $temiz++;
+	return unless defined $ui && defined fileno($ui);   # uinput açılmadan ölünmüş olabilir
 	if ($ACT && !glob '/sys/bus/i2c/drivers/i2c_hid_acpi/i2c-ELAN*') {
 		write_to('/sys/bus/i2c/drivers/i2c_hid_acpi/bind', 'i2c-ELAN0A05:00');
 		print "\ntouchpad geri bağlandı (çıkış temizliği)\n";
 	}
-	ioctl($ui, UI_DEV_DESTROY, 0); close $ui; exit 0;
-};
+	ioctl($ui, UI_DEV_DESTROY, 0); close $ui;
+}
+$SIG{INT} = $SIG{TERM} = sub { cikis_temizligi(); exit 0; };
+END { cikis_temizligi() }
 
 # --- döngü ------------------------------------------------------------------
 my %last;
 while (1) {
 	my $buf = '';
-	my $got = sysread($hid, $buf, 64) or next;
+	my $got = sysread($hid, $buf, 64);
+	# undef = okuma hatası (klavye yeniden numaralandı → eski tanıtıcı hep EIO/ENODEV döner),
+	# 0 = EOF. İkisinde de `next` bir çekirdeği %100 yakan ölü döngü olurdu ve Restart=
+	# tetiklenmezdi: ÖL, systemd yeni hidraw düğümünü yeniden arayarak başlatsın.
+	unless (defined $got) {
+		next if $!{EINTR};
+		die "hidraw okuma hatası ($src): $!\n";
+	}
+	die "hidraw EOF ($src) — klavye koptu\n" if $got == 0;
 	my @b = unpack('C*', substr($buf, 0, $got));
 	next unless @b >= 4 && $b[0] == 4;
 	# Kodun HANGİ BAYTTA olduğunu ikinci bayt söyler (bkz. %MAP1 notu):

@@ -23,6 +23,27 @@ in
       ExecStart = "${fn-bridge}/bin/fn-bridge --act --user zixar";
       Restart = "on-failure";
       RestartSec = 2;
+      # Root KALIYOR: touchpad için i2c_hid_acpi bind/unbind (sysfs yazımı) root ister. Ona göre
+      # sertleştirme (9.6 UNSAFE'ti). Dosya sistemi salt-okunur; yazılabilen yer yalnız kbd-rgb'nin
+      # durum dizini. /sys ve /dev (hidraw, uinput) strict modda da yazılabilir kalır.
+      # Açılışta ilk kullanımda doğrula: Fn+F4/F7/F9/Space, `journalctl -u aero-fn-bridge`.
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ProtectHome = "read-only";
+      ReadWritePaths = [ "-/home/zixar/.local/state" ];
+      PrivateTmp = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+      ProtectClock = true;
+      ProtectHostname = true;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictNamespaces = true;
+      RestrictSUIDSGID = true;
+      MemoryDenyWriteExecute = true;
+      SystemCallArchitectures = "native";
+      # wpctl/systemctl/dbus unix soket, runuser/PAM audit için netlink; IP ağı yok.
+      RestrictAddressFamilies = [ "AF_UNIX" "AF_NETLINK" ];
       Environment = [
         "PATH=${
           pkgs.lib.makeBinPath [
