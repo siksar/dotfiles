@@ -173,11 +173,4 @@ in
       Install.WantedBy = [ "timers.target" ];
     };
   };
-
-  # 17-18 Eki gecesinin geçici zamanlayıcıları (systemd-run): kalıcıları gelince durur, iş iki kez koşmasın.
-  home.activation.korNightTransient = lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
-    if [ -n "''${XDG_RUNTIME_DIR:-}" ]; then
-      ${pkgs.systemd}/bin/systemctl --user stop kor-night-on.timer kor-night-off.timer 2>/dev/null || true
-    fi
-  '';
 }
