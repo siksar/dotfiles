@@ -2,7 +2,7 @@
 # oyun başına kalıcı ayar: ~/.config/gamerun/<SteamAppId>.env (KEY=değer satırları).
 # Heroic (Epic/GOG/Amazon): oyun ayarı → "Wrapper command" = gamerun; Proton olarak
 # Steam'in compatibilitytools.d'deki GE/CachyOS seçilebilir.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
   home.packages = [
@@ -71,7 +71,7 @@
       fps_limit = "0,60,82,120,165";
       fps_limit_method = "late";               # düşük gecikme
       toggle_logging = "Shift_L+F2";
-      output_folder = "/home/zixar/.local/share/mangohud";
+      output_folder = "${config.xdg.dataHome}/mangohud";
 
       pci_dev = "0000:64:00.0";                # yalnız dGPU istatistiği
       position = "top-left";

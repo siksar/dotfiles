@@ -1,7 +1,7 @@
 # Fn+F4/F7/F9 yalnız klavyenin satıcı sayfası 0xFF02 / Report ID 4'ten gelir, evdev'e çevrilmez.
 # Köprü raporu okuyup uinput tuşu üretir ve (--act) eylemi yapar. Fn matrisi EC'de değil,
 # klavye denetleyicisinde (0414:8104). Masaüstü bu tuşlara eylem bağlarsa --act kaldırılabilir.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
   fn-bridge = pkgs.writeScriptBin "fn-bridge" (
@@ -30,7 +30,7 @@ in
       NoNewPrivileges = true;
       ProtectSystem = "strict";
       ProtectHome = "read-only";
-      ReadWritePaths = [ "-/home/zixar/.local/state" ];
+      ReadWritePaths = [ "-${config.users.users.zixar.home}/.local/state" ];
       PrivateTmp = true;
       ProtectKernelModules = true;
       ProtectControlGroups = true;
@@ -55,7 +55,7 @@ in
           ]
         }"
         # Köprü root koşar ama kbd-rgb durum dosyası $HOME'a bağlı → kullanıcının HOME'u sabitlenir.
-        "XDG_STATE_HOME=/home/zixar/.local/state"
+        "XDG_STATE_HOME=${config.users.users.zixar.home}/.local/state"
       ];
     };
     startLimitBurst = 3;

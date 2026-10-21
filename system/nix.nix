@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 
 let
   # Kor Merkezi → Nix ve sistem → Temizlik.
@@ -43,7 +43,7 @@ in
     enable = true;
     clean.enable = gc.enable;
     clean.extraArgs = "--keep-since ${gc.keepSince} --keep ${toString gc.keep}";
-    flake = "/home/zixar/nixos-zixar";
+    flake = "${config.users.users.zixar.home}/nixos-zixar";
   };
 
   programs.direnv = {

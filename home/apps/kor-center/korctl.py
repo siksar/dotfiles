@@ -32,7 +32,7 @@ HOME = Path.home()
 XDG_STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
 XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 
-REPO = Path(os.environ.get("KOR_REPO", "/home/zixar/nixos-zixar"))
+REPO = Path(os.environ.get("KOR_REPO", str(HOME / "nixos-zixar")))
 SCHEMA = REPO / "lib/kor/schema.json"
 SETTINGS = Path(os.environ.get("KOR_SETTINGS") or REPO / "lib/kor/settings.json")
 STATE = Path(os.environ.get("KOR_STATE") or XDG_STATE / "kor")

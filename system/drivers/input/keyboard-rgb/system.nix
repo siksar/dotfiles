@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 # Klavye aydınlatması — HID LampArray (0x59), tek bölge RGB. WMBD 0xF6 ışığı sürmüyor.
 
@@ -53,7 +53,7 @@ in
 
   # Uykudan dönüşte firmware beyaz efektine geçer; root post-resume'da yeniden yazar.
   powerManagement.resumeCommands = ''
-    XDG_STATE_HOME=/home/zixar/.local/state ${kbd-rgb}/bin/kbd-rgb restore || true
+    XDG_STATE_HOME=${config.users.users.zixar.home}/.local/state ${kbd-rgb}/bin/kbd-rgb restore || true
   '';
 
   systemd.user.services."kbd-rgb-anim@" = {

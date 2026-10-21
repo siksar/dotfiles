@@ -163,7 +163,7 @@ in
         "songrec" "upscale" "localsend" "gamescope" "gamemode" "mangohud"
       ];
       # /etc/nixos bu repoya symlink; Hub güncellemesi yalnız `ryoku` girdisini ilerletir.
-      updateFlake = "/home/zixar/nixos-zixar";
+      updateFlake = "${config.users.users.zixar.home}/nixos-zixar";
     };
 
     # Yalnız niri oturumunu etkiler (Hyprland'de yok); ayarlar katmandaki niri/user.kdl'de.

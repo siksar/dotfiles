@@ -28,7 +28,7 @@
       shell-integration-features = "no-cursor";
       custom-shader = "${./ghostty/cursor-trail.glsl}";
       custom-shader-animation = true;
-      working-directory = "/home/zixar/nixos-zixar";
+      working-directory = "${config.home.homeDirectory}/nixos-zixar";
     };
   };
 }

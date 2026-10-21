@@ -105,7 +105,7 @@ lib.warnIf (unknown != [ ]) "kor: settings.json'da şemada olmayan anahtarlar yo
   lua = ''
     -- Kor Merkezi üretti (lib/kor). Elle düzenleme: settings.json ya da GUI.
     local built = ${lib.generators.toLua { } built}
-    local dir = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "/home/zixar") .. "/.local/state")
+    local dir = os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")
     local ok, live = pcall(dofile, dir .. "/kor/live.lua")
     if ok and type(live) == "table" and live.stamp == built.stamp and type(live.values) == "table" then
       return live.values

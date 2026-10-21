@@ -11,7 +11,7 @@
 let
   korLib = import ../../lib/kor { inherit pkgs; };
   kor = korLib.v;
-  repo = osConfig.programs.nh.flake or "/home/zixar/nixos-zixar";
+  repo = osConfig.programs.nh.flake or "${config.home.homeDirectory}/nixos-zixar";
   hyprland = osConfig.programs.hyprland.package or pkgs.hyprland;
   kbd-rgb = pkgs.callPackage ../../system/drivers/input/keyboard-rgb/package.nix { };
   # Simge: turuncu NixOS kar tanesi (hicolor "kor-center").

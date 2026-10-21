@@ -1,12 +1,12 @@
 # GitHub Copilot AppImage'ı Downloads'tan çalışır: kendini yerinde günceller, store'a kopyalanamaz.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
   githubCopilot = pkgs.writeShellApplication {
     name = "github-copilot";
     runtimeInputs = [ pkgs.appimage-run ];
     text = ''
-      appimage=/home/zixar/Downloads/GitHub-Copilot-linux-x64.AppImage
+      appimage=${config.users.users.zixar.home}/Downloads/GitHub-Copilot-linux-x64.AppImage
 
       if [ ! -f "$appimage" ]; then
         echo "GitHub Copilot AppImage bulunamadı: $appimage" >&2
