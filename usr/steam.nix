@@ -60,5 +60,27 @@
   services.udev.packages = [ pkgs.game-devices-udev-rules ];
   hardware.uinput.enable = true;
 
+  # Kart düşürme (ArchiSteamFarm): kartı kalan satın alınmış oyunları sırayla "oynuyor" gösterir; gerçek
+  # oyun açılınca kendiliğinden bekler. Arayüz http://127.0.0.1:1242 (yalnız localhost, IPC şifresi yok).
+  # Şifre config'de YOK: bot şifre isteyince web arayüzü sorar, Steam Guard kodu da oradan girilir; ASF
+  # sonra yenileme jetonunu /var/lib/archisteamfarm'da saklar (jeton düşerse arayüz yeniden sorar).
+  # Config dosyaları her başlatmada buradan yeniden yazılır, web arayüzündeki ayar değişikliği kalıcı değil.
+  services.archisteamfarm = {
+    enable = true;
+    bots.zixar = {
+      username = "schmerzier";
+      settings = {
+        # ASF Steam grubuna katılma / profil duyurusu yapma.
+        RemoteCommunication = 0;
+        # Offline: ana hesap; arkadaşlar sürekli "Oynuyor: X" görmesin, durumu Steam istemcisi yönetsin.
+        # Kart düşmesi oturum açmadan da sayılır (ASF wiki, OnlineStatus).
+        OnlineStatus = 0;
+        # 16 SkipRefundableGames (iade süresindeki oyuna dokunma) + 256 AutoUnpackBoosterPacks.
+        # Laptop sürekli açık: ShutdownOnFarmingFinished yok, ASF yeni alınan oyunları kendisi yakalar.
+        FarmingPreferences = 16 + 256;
+      };
+    };
+  };
+
   # Proton-CachyOS binary cache (chaotic): system/nix.nix'te tanımlı.
 }

@@ -8,6 +8,7 @@
   home.packages = [
     (import ../../lib/gamerun.nix { inherit pkgs; })
     pkgs.heroic
+    pkgs.samrewritten           # başarım aç/kapat (Steam Achievement Manager); Steam açıkken
   ];
 
   # DLSS 5 (usr/dlss5.nix): hedef oyunlarda açık. Model DLL'i yoksa gamerun sessizce atlar, oyun
