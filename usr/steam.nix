@@ -22,6 +22,12 @@
       inputs.chaotic.packages.${pkgs.stdenv.hostPlatform.system}.proton-cachyos
     ];
     protontricks.enable = true;
+    # Vulkan GPU0 = 860M: Steam'in arka plan shader derlemesi (fossilize_replay --device-index 0)
+    # oyunların koşmadığı iGPU'ya derliyordu (26 Eki: shadercache'te RADV 130 MB, kova KRACKAN1).
+    # Mesa device_select RTX'i başa alır; gamescope oturumu --prefer-vk-device ile iGPU'da kalır.
+    package = pkgs.steam.override {
+      extraEnv.MESA_VK_DEVICE_SELECT = "10de:2d19";
+    };
     # Remote Play (Steam Link / telefon) ve LAN'da oyun aktarımı (başka PC'den indirme yerine kopya).
     # openFirewall tüm arayüzleri açardı; yukarıda yalnız eno1/wlan0'a aynı portlar elle açılır
     # (Remote Play TCP 27036-27037 + UDP 27031-27036, LAN aktarımı TCP 27040).
