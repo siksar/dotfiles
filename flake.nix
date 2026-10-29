@@ -102,6 +102,11 @@
         inputs.self.nixosConfigurations.nixos.pkgs.callPackage
           "${inputs.aero-eg61h}/nix/aero-control-gtk.nix" { };
 
+      templates.agent = {
+        path = ./templates/agent;
+        description = "Claude Agent SDK projesi: uv + Node devShell";
+      };
+
       # Standalone homeConfigurations BİLEREK YOK: `nh home switch` paketleri ~/.nix-profile'a,
       # NixOS'taki HM /etc/profiles'a kurup öncekini siliyordu → her geçişte açık kabukların
       # starship yolu kırılıyordu (11 Eki). HM yalnız `nh os switch` ile.

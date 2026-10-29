@@ -435,7 +435,8 @@
           { "key": "apps.antigravity", "label": "Antigravity", "type": "bool", "default": true },
           { "key": "apps.copilot", "label": "GitHub Copilot", "type": "bool", "default": true, "scope": "system" },
           { "key": "apps.claudeDesktop", "label": "Claude masaüstü", "type": "bool", "default": true, "scope": "system" },
-          { "key": "apps.virt", "label": "Sanallaştırma", "type": "bool", "default": true, "scope": "system" }
+          { "key": "apps.virt", "label": "Sanallaştırma", "type": "bool", "default": true, "scope": "system" },
+          { "key": "apps.aidev", "label": "AI seti (EVREN: Open WebUI, n8n; Podman)", "type": "bool", "default": true, "scope": "system" }
         ]},
         { "title": "Ağ", "fields": [
           { "key": "apps.vpn", "label": "VPN", "type": "bool", "default": true, "scope": "system" },

@@ -63,6 +63,7 @@ in
     (on kor.apps.netflix ./usr/netflix.nix)
     (on kor.apps.copilot ./usr/github-copilot.nix)
     (on kor.apps.claudeDesktop ./usr/claude-desktop.nix)
+    (on kor.apps.aidev ./usr/ai-dev.nix)
     ./usr/aero-eg61h.nix
   ];
 
