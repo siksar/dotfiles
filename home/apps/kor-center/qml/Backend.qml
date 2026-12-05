@@ -48,7 +48,6 @@ Singleton {
     function field(key) { return b.fields[key] || null; }
     function isDefault(key) { var f = b.fields[key]; return !f || b.same(b.value(key), f["default"]); }
     function isPending(key) { return b.pending.indexOf(key) >= 0; }
-    function isLive(key) { var f = b.fields[key]; return !!(f && f.live); }
     function visible(key) {
         var f = b.fields[key];
         if (!f || !f.requires) return true;
@@ -266,5 +265,5 @@ Singleton {
         tailStop.restart();
     }
 
-    Component.onCompleted: { b.refresh(); b.refreshSys(); b.pollOps(); }
+    Component.onCompleted: { b.refresh(); b.refreshSys(); if (Env.mode !== "plasma") b.pollOps(); }
 }

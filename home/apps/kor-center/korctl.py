@@ -7,7 +7,7 @@ GUI (Kor Merkezi, QML) her şeyi bu komutla yapar; elle de kullanılır. Çıkt�
 
 Canlı katman: her `set` sonrası ~/.local/state/kor/live.{json,lua} tam değer kümesiyle
 yazılır, damgası ~/.config/kor/built.json'un (etkin nesil) damgasıdır. Okuyanlar (Hyprland
-korsettings.lua, ada KorSettings.qml) damga tutarsa canlı katmanı, tutmazsa inşa edileni
+korsettings.lua) damga tutarsa canlı katmanı, tutmazsa inşa edileni
 kullanır — yeni nesle geçince eski katman kendiliğinden düşer.
 
 Ortam: KOR_REPO, KOR_SETTINGS, KOR_STATE, KOR_CONFIG, KOR_KITTY_LIVE (testte ayrı dizin),
@@ -32,8 +32,9 @@ HOME = Path.home()
 XDG_STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
 XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 
+MODE = os.environ.get("KOR_MODE", "hypr")
 REPO = Path(os.environ.get("KOR_REPO", str(HOME / "nixos-zixar")))
-SCHEMA = REPO / "lib/kor/schema.json"
+SCHEMA = Path(os.environ.get("KOR_SCHEMA") or REPO / "lib/kor/schema.json")
 SETTINGS = Path(os.environ.get("KOR_SETTINGS") or REPO / "lib/kor/settings.json")
 STATE = Path(os.environ.get("KOR_STATE") or XDG_STATE / "kor")
 CONFIG = Path(os.environ.get("KOR_CONFIG") or XDG_CONFIG / "kor")
@@ -41,10 +42,17 @@ BUILT = CONFIG / "built.json"
 KITTY_LIVE = Path(os.environ.get("KOR_KITTY_LIVE") or XDG_CONFIG / "kitty/kor-live.conf")
 OPS = STATE / "ops"
 DRY = os.environ.get("KOR_DRY") == "1"
+DEFAULT_CHARGE_LIMIT = int(os.environ.get("KOR_CHARGE_LIMIT", "80") or 80)
 FLAKE_ATTR = "nixosConfigurations.nixos"
 MOUSE = "Glorious Model I"
+FAN_MODES = ("quiet", "balanced", "responsive", "gaming", "turbo")
 
 dry_log = []
+
+
+def require_hypr():
+    if MODE == "plasma":
+        die("Plasma oturumunda kullanılamaz")
 
 
 # ── yardımcılar ──────────────────────────────────────────────────────────────
@@ -96,6 +104,15 @@ def spawn(argv):
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except FileNotFoundError:
         pass
+
+
+def spawn_locked(lock, argv):
+    """spawn, ama aynı donanıma giden komutlar sırayla çalışır (kbd-rgb durumu oku-yaz, openrgb tek HID)."""
+    if DRY:
+        spawn(argv)
+        return
+    STATE.mkdir(parents=True, exist_ok=True)
+    spawn(["flock", "-x", str(STATE / f"{lock}.lock")] + argv)
 
 
 def same(a, b):
@@ -205,16 +222,6 @@ def check(f, x):
             if isinstance(o["value"], bool) == isinstance(x, bool) and o["value"] == x:
                 return (True, o["value"])
         return (False, f"seçeneklerden biri olmalı: {[o['value'] for o in f.get('options', [])]}")
-    if t == "modules":
-        opts = [o["value"] for o in f.get("options", [])]
-        if not isinstance(x, list):
-            return (False, "liste bekleniyor")
-        bad = [m for m in x if not isinstance(m, str) or m not in opts]
-        if bad:
-            return (False, f"bilinmeyen bölüm: {bad}")
-        if len(set(x)) != len(x):
-            return (False, "yinelenen bölüm")
-        return (True, x)
     if t in ("list", "packages"):
         pat = f.get("itemPattern") or R["item"]
         ok = isinstance(x, list) and all(full(pat, i) for i in x)
@@ -236,12 +243,6 @@ def normalize(f, x):
         return x.strip().lower()
     if t in ("string", "monitorMode", "time", "wallpaper") and isinstance(x, str):
         return x.strip()
-    if t == "modules" and isinstance(x, list):
-        seen = []
-        for m in x:
-            if m not in seen:
-                seen.append(m)
-        return seen
     if t in ("list", "packages") and isinstance(x, list) and all(isinstance(i, str) for i in x):
         x = [i.strip() for i in x if i.strip()]
         if f.get("key") == "binds.disabled":
@@ -318,6 +319,19 @@ def combo(mods, key):
 def read_overrides():
     ov = read_json(SETTINGS, {})
     return ov if isinstance(ov, dict) else {}
+
+
+def read_overrides_strict():
+    """Yazım yolu için: bozuk settings.json'u {} sayıp ezmek tüm geçersiz kılmaları siler."""
+    if not SETTINGS.exists():
+        return {}
+    try:
+        ov = json.loads(SETTINGS.read_text(encoding="utf-8"))
+        if not isinstance(ov, dict):
+            raise ValueError("kök nesne değil")
+    except (OSError, ValueError) as e:
+        die("settings.json okunamıyor/bozuk; düzeltmeden yazılmaz: " + str(e))
+    return ov
 
 
 def merged(fields, ov):
@@ -429,7 +443,7 @@ def lua_config_for(path, value):
 
 
 def kitty_conf(flat):
-    trail = "1" if flat["term.cursorTrail"] else "0"  # Ryoku temeli cursor_trail 1
+    trail = "1" if flat["term.cursorTrail"] else "0"  # varsayılan cursor_trail 1
     return (
         "# korctl yazdı — Kor Merkezi canlı katmanı (kitty user.conf'tan sonra yüklenir).\n"
         f"font_family          {flat['term.font']}\n"
@@ -474,24 +488,24 @@ def apply_cmd(key, value, flat):
         run(["hyprctl", "hyprsunset", "temperature", str(value)], timeout=5)
         return "önizleme; takvim bir sonraki geçişte düzeltir"
     if key == "rgb.kbd.color":
-        spawn(["kbd-rgb", "set", hexv(value)])
+        spawn_locked("kbd", ["kbd-rgb", "set", hexv(value)])
         return "klavye rengi yazıldı"
     if key == "rgb.kbd.brightness":
-        spawn(["kbd-rgb", "bright", str(value)])
+        spawn_locked("kbd", ["kbd-rgb", "bright", str(value)])
         return "klavye parlaklığı yazıldı"
     if key == "rgb.kbd.effect":
         run(["systemctl", "--user", "stop", "kbd-rgb-anim@*.service"], timeout=10)
         if value in ("breathe", "rainbow"):
             run(["systemctl", "--user", "start", f"kbd-rgb-anim@{value}.service"], timeout=10)
         else:
-            spawn(["kbd-rgb", "restore"])
+            spawn_locked("kbd", ["kbd-rgb", "restore"])
         return "klavye efekti"
     if key in ("rgb.mouse.color", "rgb.mouse.mode"):
         mode = flat["rgb.mouse.mode"]
         argv = ["openrgb", "--noautoconnect", "-d", MOUSE, "-m", mode]
-        if mode in ("Custom", "Breathing", "Flashing"):
+        if mode in ("Custom", "Breathing"):
             argv += ["-c", hexv(flat["rgb.mouse.color"]).upper()]
-        spawn(argv)
+        spawn_locked("mouse", argv)
         return "fare ışığı yazılıyor (~3 sn)"
     return "inşadan sonra"
 
@@ -508,9 +522,6 @@ def apply_live(fields, key, flat, built_stamp):
             return {"applied": "none", "note": "ilk Kor Merkezi inşasından sonra canlı uygulanır"}
         r = run(["hyprctl", "reload"], timeout=10)
         return {"applied": "reload" if r.returncode == 0 else "none"}
-    if live == "shell":
-        return {"applied": "shell" if built_stamp is not None else "none",
-                "note": None if built_stamp is not None else "ilk inşadan sonra bar canlı okur"}
     if live == "kitty":
         atomic_write(KITTY_LIVE, kitty_conf(flat))
         run(["pkill", "-USR1", "-x", "kitty"], timeout=5)
@@ -526,6 +537,22 @@ def state_obj():
     schema, fields = load_schema()
     ov = read_overrides()
     flat, problems, unknown = merged(fields, ov)
+    if MODE == "plasma":
+        return {
+            "ok": True,
+            "repo": "",
+            "settings": str(SETTINGS),
+            "values": flat,
+            "overrides": {k: ov[k] for k in ov if k in fields},
+            "built": flat,
+            "builtStamp": "plasma",
+            "bootstrap": False,
+            "pending": [],
+            "pendingSystem": [],
+            "liveActive": True,
+            "problems": problems,
+            "unknown": unknown,
+        }
     stamp, built = read_built(fields)
     pending = [k for k in fields if not same(flat[k], built[k])]
     live = read_json(STATE / "live.json", {}) or {}
@@ -556,6 +583,21 @@ def cmd_state(a):
 
 def cmd_schema(a):
     s = read_json(SCHEMA)
+    if not s:
+        die(f"şema okunamadı: {SCHEMA}")
+    if MODE == "plasma":
+        pages = []
+        for pg in s.get("pages", []):
+            if pg.get("id") == "overview":
+                pages.append(pg)
+            elif pg.get("id") == "rgb":
+                kbd_groups = [
+                    dict(g, fields=[f for f in g.get("fields", []) if f.get("key", "").startswith("rgb.kbd.")])
+                    for g in pg.get("groups", [])
+                    if g.get("title") == "Klavye"
+                ]
+                pages.append(dict(pg, subtitle="Klavye RGB", groups=[g for g in kbd_groups if g["fields"]]))
+        s = dict(s, pages=pages)
     out(s)
 
 
@@ -586,11 +628,14 @@ def set_values(changes, apply=True):
 
 def _set_values(changes, apply=True):
     schema, fields = load_schema()
-    ov = read_overrides()
+    ov = read_overrides_strict()
     results, errors = [], []
     for key, raw in changes.items():
         if key not in fields:
             errors.append({"key": key, "error": "bilinmeyen anahtar"})
+            continue
+        if MODE == "plasma" and not key.startswith("rgb.kbd."):
+            errors.append({"key": key, "error": "Plasma oturumunda yalnız klavye RGB değiştirilebilir"})
             continue
         ok, v = validate(fields[key], raw)
         if not ok:
@@ -600,8 +645,11 @@ def _set_values(changes, apply=True):
         results.append(key)
     ov = write_settings(fields, ov)
     flat, _, _ = merged(fields, ov)
-    stamp, built = read_built(fields)
-    write_live(stamp, flat)
+    if MODE == "plasma":
+        stamp, built = "plasma", flat
+    else:
+        stamp, built = read_built(fields)
+        write_live(stamp, flat)
     applied = []
     if apply:
         # reload ve kitty toplu değişiklikte bir kez yeter.
@@ -615,10 +663,10 @@ def _set_values(changes, apply=True):
             if kind in ("reload", "kitty"):
                 once[kind] = res
             applied.append({"key": key, **res})
-    pending = [k for k in fields if not same(flat[k], built[k])]
+    pending = [] if MODE == "plasma" else [k for k in fields if not same(flat[k], built[k])]
     return {"ok": not errors, "set": results, "errors": errors, "applied": applied,
             "values": {k: flat[k] for k in results}, "pending": pending,
-            "pendingSystem": [k for k in pending if needs_system(fields[k])],
+            "pendingSystem": [] if MODE == "plasma" else [k for k in pending if needs_system(fields[k])],
             **({"dry": dry_log} if DRY else {})}
 
 
@@ -644,30 +692,25 @@ def cmd_reset(a):
     keys = list(fields) if a.all else ([a.key] if a.key else [])
     if a.page:
         keys = [k for k, f in fields.items() if f["page"] == a.page]
+    if MODE == "plasma" and (a.all or a.page):
+        keys = [k for k in keys if k.startswith("rgb.kbd.")]
     if not keys:
         die("anahtar, --page ya da --all gerekli")
-    out(set_values({k: fields[k]["default"] for k in keys if k in fields}, apply=not a.no_apply))
+    for k in keys:
+        if k not in fields:
+            die(f"bilinmeyen anahtar: {k}")
+    out(set_values({k: fields[k]["default"] for k in keys}, apply=not a.no_apply))
 
 
 def cmd_revert(a):
     """Bekleyen değişiklikleri etkin nesildeki değerlere geri al."""
     _, fields = load_schema()
     _, built = read_built(fields)
-    keys = [a.key] if a.key else list(fields)
-    out(set_values({k: built[k] for k in keys if k in fields}, apply=not a.no_apply))
-
-
-def cmd_apply(a):
-    """Canlı katmanı yeniden yaz ve Hyprland'i yeniden yükle (oturum açılışı / elle)."""
-    schema, fields = load_schema()
-    flat, _, _ = merged(fields, read_overrides())
-    stamp, _ = read_built(fields)
-    write_live(stamp, flat)
-    atomic_write(KITTY_LIVE, kitty_conf(flat))
-    res = []
-    if a.reload:
-        res.append(apply_live(fields, "hypr.gaps_out", flat, stamp))
-    out({"ok": True, "applied": res, **({"dry": dry_log} if DRY else {})})
+    keys = [a.key] if a.key else ([k for k in fields if k.startswith("rgb.kbd.")] if MODE == "plasma" else list(fields))
+    for k in keys:
+        if k not in fields:
+            die(f"bilinmeyen anahtar: {k}")
+    out(set_values({k: built[k] for k in keys}, apply=not a.no_apply))
 
 
 def cmd_doctor(a):
@@ -681,7 +724,7 @@ def cmd_doctor(a):
         if (not ok) or (not same(v, f["default"])):
             bad_defaults.append({"key": k, "error": v if not ok else f"varsayılan {v!r} olarak düzeltiliyor"})
     # Şema doğrulama bloğu eksikse her iki taraf da sessizce bozulur: burada yakala.
-    missing = [t for t in sorted({f["type"] for f in fields.values()} - {"bool", "int", "float", "enum", "modules"})
+    missing = [t for t in sorted({f["type"] for f in fields.values()} - {"bool", "int", "float", "enum"})
                if t not in rules()]
     st = state_obj()
     out({"ok": not (prefix or bad_defaults or missing or st["problems"] or st["unknown"]), "fields": len(fields),
@@ -731,6 +774,7 @@ def gens_list():
 
 
 def cmd_gens(a):
+    require_hypr()
     out({"ok": True, "generations": gens_list()})
 
 
@@ -751,13 +795,46 @@ def flake_inputs():
     return sorted(res, key=lambda i: i["name"])
 
 
+def battery_info():
+    bat = next(iter(sorted(Path("/sys/class/power_supply").glob("BAT*"))), None)
+    if not bat:
+        return None
+    status = read(bat / "status")
+    cur_raw = read(bat / "current_now", "0")
+    cur_now = int(cur_raw) if cur_raw.isdigit() else 0
+    lim_raw = read(bat / "charge_control_end_threshold")
+    charge_limit = int(lim_raw) if lim_raw.isdigit() else None
+    health_pct = None
+    for full_k, des_k in (("charge_full", "charge_full_design"), ("energy_full", "energy_full_design")):
+        fv, dv = read(bat / full_k), read(bat / des_k)
+        if fv.isdigit() and dv.isdigit() and int(dv) > 0:
+            health_pct = round(int(fv) * 100 / int(dv), 1)
+            break
+    cyc_raw = read(bat / "cycle_count")
+    cycles = int(cyc_raw) if cyc_raw.isdigit() else None
+    return {
+        "pct": int(read(bat / "capacity", "0") or 0),
+        "status": status,
+        "chargingActive": status == "Charging" and cur_now > 0,
+        "chargeLimit": charge_limit,
+        "defaultChargeLimit": DEFAULT_CHARGE_LIMIT,
+        "travelMode": charge_limit is not None and charge_limit >= 95,
+        "healthPct": health_pct,
+        "cycles": cycles,
+    }
+
+
+def read_fan_mode():
+    wmi = next(iter(sorted(Path("/sys/bus/wmi/devices").glob("ABBC0F75-*/fan_mode"))), None)
+    return read(wmi) if wmi else ""
+
+
 def cmd_sys(a):
     up = float(read("/proc/uptime", "0").split()[0] or 0)
     mem = {}
     for line in read("/proc/meminfo").splitlines():
         k, _, v = line.partition(":")
         mem[k] = int(v.split()[0]) if v.split() else 0
-    bat = next(iter(sorted(Path("/sys/class/power_supply").glob("BAT*"))), None)
     temps = []
     for h in Path("/sys/class/hwmon").glob("hwmon*"):
         name = read(h / "name")
@@ -767,8 +844,18 @@ def cmd_sys(a):
     st = os.statvfs("/")
     gens = gens_list()
     cur = next((g for g in gens if g["current"]), None)
-    git = sh(["git", "-C", str(REPO), "status", "--porcelain"]).splitlines()
-    last = read_json(OPS / "last.json", {}) or {}
+    if MODE == "plasma":
+        git_obj = {"dirty": 0, "branch": "", "head": ""}
+        inputs = []
+        last = {}
+        night = {"active": False, "timers": []}
+    else:
+        git_lines = sh(["git", "-C", str(REPO), "status", "--porcelain"]).splitlines()
+        git_obj = {"dirty": len(git_lines), "branch": sh(["git", "-C", str(REPO), "branch", "--show-current"]),
+                   "head": sh(["git", "-C", str(REPO), "log", "-1", "--format=%h %s"])}
+        inputs = flake_inputs()
+        last = read_json(OPS / "last.json", {}) or {}
+        night = night_status()
     out({
         "ok": True,
         "host": read("/proc/sys/kernel/hostname"),
@@ -782,15 +869,15 @@ def cmd_sys(a):
                             for p in ("kernel", "kernel-modules", "initrd")),
         "mem": {"totalMiB": mem.get("MemTotal", 0) // 1024, "availMiB": mem.get("MemAvailable", 0) // 1024},
         "disk": {"totalGiB": round(st.f_blocks * st.f_frsize / 2**30, 1), "freeGiB": round(st.f_bavail * st.f_frsize / 2**30, 1)},
-        "battery": {"pct": int(read(bat / "capacity", "0") or 0), "status": read(bat / "status")} if bat else None,
+        "battery": battery_info(),
         "ac": read("/sys/class/power_supply/ACAD/online") == "1",
         "profile": sh(["powerprofilesctl", "get"]),
+        "fanMode": read_fan_mode(),
         "temps": temps,
         "awake": unit_active("kor-awake.service"),
-        "night": night_status(),
-        "git": {"dirty": len(git), "branch": sh(["git", "-C", str(REPO), "branch", "--show-current"]),
-                "head": sh(["git", "-C", str(REPO), "log", "-1", "--format=%h %s"])},
-        "inputs": flake_inputs(),
+        "night": night,
+        "git": git_obj,
+        "inputs": inputs,
         "lastOp": last,
     })
 
@@ -842,6 +929,7 @@ def cmd_awake(a):
 
 
 def cmd_night(a):
+    require_hypr()
     if a.what == "status":
         out({"ok": True, **night_status()})
         return
@@ -852,12 +940,47 @@ def cmd_night(a):
     out({"ok": r.returncode == 0, **night_status(), **({"dry": dry_log} if DRY else {})})
 
 
+def cmd_travel(a):
+    ok, err = True, None
+    if a.what == "on":
+        r = run(["systemctl", "start", "aero-set-charge@100.service"], timeout=15)
+        ok, err = r.returncode == 0, (r.stderr.strip() or None)
+    elif a.what == "off":
+        r = run(["systemctl", "start", "aero-charge-limit.service"], timeout=15)
+        ok, err = r.returncode == 0, (r.stderr.strip() or None)
+    bat = battery_info() or {}
+    if DRY and a.what in ("on", "off"):
+        limit = 100 if a.what == "on" else DEFAULT_CHARGE_LIMIT
+        travel = limit >= 95
+    else:
+        limit = bat.get("chargeLimit")
+        travel = bool(bat.get("travelMode"))
+    out({"ok": ok, "chargeLimit": limit, "defaultChargeLimit": DEFAULT_CHARGE_LIMIT,
+         "travelMode": travel, "error": err, **({"dry": dry_log} if DRY else {})})
+
+
+def cmd_fan(a):
+    ok, err = True, None
+    mode = (a.mode or "").strip().lower()
+    if a.what == "cycle":
+        r = run(["systemctl", "start", "aero-fan-cycle.service"], timeout=15)
+        ok, err = r.returncode == 0, (r.stderr.strip() or None)
+    elif a.what == "set":
+        if mode not in FAN_MODES:
+            die(f"geçersiz fan modu: {mode!r} ({', '.join(FAN_MODES)})")
+        r = run(["systemctl", "start", f"aero-set-fan@{mode}.service"], timeout=15)
+        ok, err = r.returncode == 0, (r.stderr.strip() or None)
+    cur = mode if (DRY and a.what == "set") else read_fan_mode()
+    out({"ok": ok, "fanMode": cur, "error": err, **({"dry": dry_log} if DRY else {})})
+
+
 # ── Hyprland bilgisi ─────────────────────────────────────────────────────────
 
 MODBITS = [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT"), (2, "CAPS"), (16, "MOD2"), (32, "MOD3"), (128, "MOD5")]
 
 
 def cmd_binds(a):
+    require_hypr()
     r = run(["hyprctl", "-j", "binds"], side_effect=False, timeout=5)
     try:
         raw = json.loads(r.stdout) if r.returncode == 0 else []
@@ -870,14 +993,14 @@ def cmd_binds(a):
     for b in raw:
         mods = " + ".join(n for bit, n in MODBITS if b.get("modmask", 0) & bit)
         key = b.get("key") or (f"code:{b['keycode']}" if b.get("keycode") else "")
-        c = combo(mods, key)
+        c = norm_combo(combo(mods, key))
         res.append({"combo": c, "mods": mods, "key": key,
                     "desc": b.get("description") or "",
                     "dispatcher": b.get("dispatcher", ""), "arg": b.get("arg", ""),
                     "locked": b.get("locked", False), "repeat": b.get("repeat", False),
                     "mouse": b.get("mouse", False), "submap": b.get("submap", ""),
                     "disabled": c in disabled})
-    custom = {combo(b["mods"], b["key"]) for b in flat["binds.custom"]}
+    custom = {norm_combo(combo(b["mods"], b["key"])) for b in flat["binds.custom"]}
     for r_ in res:
         r_["custom"] = r_["combo"] in custom
     # Açıklama önbelleği: kapatılan bağ hyprctl'de görünmez, açıklaması buradan gelir.
@@ -898,6 +1021,7 @@ def cmd_binds(a):
 
 
 def cmd_monitors(a):
+    require_hypr()
     r = run(["hyprctl", "-j", "monitors", "all"], side_effect=False, timeout=5)
     try:
         mons = json.loads(r.stdout)
@@ -925,13 +1049,16 @@ def system_path(p):
 
 def cmd_terminal(a):
     """Yedek yol: parola penceresi (pkexec/polkit) çıkmazsa son inşayı kitty'de sudo ile etkinleştir."""
-    link = STATE / "result"
-    if not link.exists():
-        die("önce inşa et (son inşa yok)")
-    path = os.path.realpath(link)
-    if a.what != "rollback" and not system_path(path):
-        die(f"son inşa bir NixOS sistem yolu değil: {path}")
-    q = shlex.quote(path)
+    require_hypr()
+    path = ""  # rollback son inşaya bağlı değil
+    if a.what != "rollback":
+        link = STATE / "result"
+        if not link.exists():
+            die("önce inşa et (son inşa yok)")
+        path = os.path.realpath(link)
+        if not system_path(path):
+            die(f"son inşa bir NixOS sistem yolu değil: {path}")
+    q = shlex.quote(path or "önceki nesil")
     if a.what == "test":
         cmd = f"sudo {q}/bin/switch-to-configuration test"
     elif a.what in ("switch", "boot"):
@@ -949,6 +1076,7 @@ def cmd_terminal(a):
 
 
 def cmd_copy_log(a):
+    require_hypr()
     cur = ops_current() or read_json(OPS / "last.json") or {}
     name = a.name or cur.get("name")
     if not name:
@@ -963,6 +1091,7 @@ def cmd_copy_log(a):
 
 
 def cmd_clients(a):
+    require_hypr()
     r = run(["hyprctl", "-j", "clients"], side_effect=False, timeout=5)
     try:
         cl = json.loads(r.stdout)
@@ -976,6 +1105,7 @@ def cmd_clients(a):
 
 
 def cmd_wallpapers(a):
+    require_hypr()
     _, fields = load_schema()
     flat, _, _ = merged(fields, read_overrides())
     d = REPO / "lib/wallpapers"
@@ -989,6 +1119,7 @@ def cmd_wallpapers(a):
 
 
 def cmd_wallpaper_import(a):
+    require_hypr()
     src = Path(a.path).expanduser()
     if not src.is_file() or src.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".svg"):
         die("jpg/png/webp/svg dosyası gerekli")
@@ -1013,6 +1144,7 @@ def cmd_wallpaper_import(a):
 # ── paketler ─────────────────────────────────────────────────────────────────
 
 def cmd_pkgsearch(a):
+    require_hypr()
     q = a.query.strip()
     if len(q) < 2:
         die("en az 2 harf")
@@ -1051,6 +1183,7 @@ def installed_packages():
 
 
 def cmd_installed(a):
+    require_hypr()
     out({"ok": True, "packages": installed_packages()})
 
 
@@ -1061,6 +1194,7 @@ def git(*args, timeout=30):
 
 
 def cmd_git(a):
+    require_hypr()
     if a.what == "status":
         r = git("status", "--porcelain=v1")
         files = []
@@ -1126,6 +1260,7 @@ def ops_current():
 
 
 def cmd_ops(a):
+    require_hypr()
     OPS.mkdir(parents=True, exist_ok=True)
     if a.what == "list":
         out({"ok": True, "ops": [{"id": k, "label": v, "privileged": k in PRIV} for k, v in OPS_NAMES.items()]})
@@ -1207,10 +1342,6 @@ def stream(argv, cwd=None, env=None):
     return p.wait()
 
 
-ACT = {100: "copy", 101: "download", 102: "realise", 103: "copyPaths", 104: "builds", 105: "build",
-       108: "substitute", 111: "waiting", 112: "fetchTree"}
-
-
 def nix_build(out_link):
     """nix build --log-format internal-json: ilerlemeyi @@PROG, derleme günlüğünü düz satır olarak yaz."""
     argv = ["nix", "build", f"{REPO}#{FLAKE_ATTR}.config.system.build.toplevel",
@@ -1283,6 +1414,11 @@ def pkexec(script, *args):
     return stream(["pkexec", sh_, "-c", script, "kor", *args])
 
 
+def gc_user_argv(flat):
+    """Kullanıcı profilleri aynı eşiği kullanır: nix.gc.keepSince (varsayılan + override)."""
+    return ["nix-collect-garbage", "--delete-older-than", flat["nix.gc.keepSince"]]
+
+
 def op_run(name):
     if DRY:
         out({"ok": True, "dry": [f"ops run {name}"]})
@@ -1301,7 +1437,7 @@ def op_run(name):
             ok = rc == 0 and rc2 == 0
         elif name == "lint":
             emit("STEP", "statix")
-            rc = stream(["statix", "check", str(REPO)])
+            rc = stream(["statix", "check", str(REPO)], cwd=str(REPO))  # statix.toml cwd'den okunur
             emit("STEP", "deadnix")
             # verify-context.sh ile aynı tek istisna: üretilmiş donanım dosyası.
             rc2 = stream(["deadnix", "--fail", "--exclude", str(REPO / "hardware-configuration.nix"), "--", str(REPO)])
@@ -1369,7 +1505,7 @@ def op_run(name):
             _, fields = load_schema()
             flat, _, _ = merged(fields, read_overrides())
             emit("STEP", "Kullanıcı profilleri")
-            stream(["nix-collect-garbage", "--delete-older-than", "14d"])
+            stream(gc_user_argv(flat))
             emit("STEP", "Sistem nesilleri ve depo (parola sorulacak)")
             ok = pkexec('/run/current-system/sw/bin/nh clean all --keep-since "$1" --keep "$2"',
                         flat["nix.gc.keepSince"], str(flat["nix.gc.keep"])) == 0
@@ -1412,7 +1548,6 @@ def main():
     p.add_argument("--page"); p.add_argument("--no-apply", action="store_true"); p.set_defaults(fn=cmd_reset)
     p = sp.add_parser("revert"); p.add_argument("key", nargs="?"); p.add_argument("--no-apply", action="store_true")
     p.set_defaults(fn=cmd_revert)
-    p = sp.add_parser("apply"); p.add_argument("--reload", action="store_true"); p.set_defaults(fn=cmd_apply)
 
     sp.add_parser("sys").set_defaults(fn=cmd_sys)
     sp.add_parser("gens").set_defaults(fn=cmd_gens)
@@ -1428,6 +1563,8 @@ def main():
     sp.add_parser("installed").set_defaults(fn=cmd_installed)
     p = sp.add_parser("awake"); p.add_argument("what", choices=["on", "off", "status"]); p.set_defaults(fn=cmd_awake)
     p = sp.add_parser("night"); p.add_argument("what", choices=["on", "off", "status"]); p.set_defaults(fn=cmd_night)
+    p = sp.add_parser("travel"); p.add_argument("what", choices=["on", "off", "status"]); p.set_defaults(fn=cmd_travel)
+    p = sp.add_parser("fan"); p.add_argument("what", choices=["cycle", "status", "set"]); p.add_argument("mode", nargs="?"); p.set_defaults(fn=cmd_fan)
 
     p = sp.add_parser("git"); p.add_argument("what", choices=["status", "diff", "log", "commit"])
     p.add_argument("path", nargs="?"); p.add_argument("--stat", action="store_true")

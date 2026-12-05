@@ -7,8 +7,8 @@ Rectangle {
     id: sb
     property string current: "overview"
     signal navigate(string page, string key)
-    width: 264
-    color: Theme.alpha(Theme.sunken, 0.92)
+    width: Theme.macos ? 228 : 264
+    color: Theme.macos ? Theme.sunken : Theme.alpha(Theme.sunken, 0.92)
 
     // ── marka ──────────────────────────────────────────────────────────────
     Row {
@@ -40,7 +40,11 @@ Rectangle {
         x: 16; y: 80
         width: sb.width - 32
         placeholder: "Ayar ara…  (Ctrl+F)"
-        onEdited: t => sb.query = t
+        // Esc metni programatik siler (edited tetiklenmez); sorgu text'i izler.
+        Connections {
+            target: search.input
+            function onTextChanged() { sb.query = search.input.text; }
+        }
         Icon { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "search"; size: 18; color: Theme.faint }
     }
     function focusSearch() { search.input.forceActiveFocus(); search.input.selectAll(); }
@@ -68,8 +72,8 @@ Rectangle {
         x: 10
         y: 128
         width: sb.width - 20
-        height: status.y - y - 10
-        contentHeight: navCol.implicitHeight
+        height: Theme.plasma ? (sb.height - y - 14) : (status.y - y - 10)
+        contentHeight: sb.results.length > 0 ? resCol.implicitHeight : navCol.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // Seçili sayfa vurgusu: öğeler arasında kayar (her öğede ayrı belirmek yerine).
@@ -83,10 +87,11 @@ Rectangle {
             }
             x: 0
             y: navTarget ? navTarget.y : 0
-            width: navCol.width; height: 36; radius: 10
-            color: Theme.alpha(Theme.accent, 0.15)
+            width: navCol.width; height: Theme.macos ? 32 : 36; radius: Theme.macos ? 8 : 10
+            color: Theme.macos ? Theme.accent : Theme.alpha(Theme.accent, 0.15)
             Behavior on y { NumberAnimation { duration: Theme.med; easing.type: Theme.easeMove } }
             Rectangle {
+                visible: !Theme.macos
                 width: 3; height: 18; radius: 2
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.accent
@@ -109,15 +114,15 @@ Rectangle {
                         Backend.pending.forEach(function (k) { if (Backend.pageOf(k) === id) n++; });
                         return n;
                     }
-                    width: navCol.width; height: 36; radius: 10
+                    width: navCol.width; height: Theme.macos ? 32 : 36; radius: Theme.macos ? 8 : 10
                     color: !nav.on && na.containsMouse ? Theme.hover : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.quick } }
                     Row {
                         x: 14
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
-                        Icon { text: nav.modelData.icon; size: 19; fill: nav.on ? 1 : 0; color: nav.on ? Theme.accent : Theme.dim; anchors.verticalCenter: parent.verticalCenter }
-                        Txt { text: nav.modelData.title; color: nav.on ? Theme.ink : Theme.dim; strong: nav.on; anchors.verticalCenter: parent.verticalCenter }
+                        Icon { text: nav.modelData.icon; size: 19; fill: nav.on ? 1 : 0; color: nav.on && Theme.macos ? Theme.onAccent : (nav.on ? Theme.accent : Theme.dim); anchors.verticalCenter: parent.verticalCenter }
+                        Txt { text: nav.modelData.title; color: nav.on && Theme.macos ? Theme.onAccent : (nav.on ? Theme.ink : Theme.dim); strong: nav.on; anchors.verticalCenter: parent.verticalCenter }
                     }
                     Rectangle {
                         visible: nav.dirty > 0
@@ -132,6 +137,7 @@ Rectangle {
             }
         }
         Column {
+            id: resCol
             width: parent.width
             spacing: 2
             visible: sb.results.length > 0
@@ -161,6 +167,7 @@ Rectangle {
     // ── durum ──────────────────────────────────────────────────────────────
     Rectangle {
         id: status
+        visible: !Theme.plasma
         x: 12
         width: sb.width - 24
         anchors.bottom: parent.bottom; anchors.bottomMargin: 14
@@ -190,7 +197,7 @@ Rectangle {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 size: 11; color: Theme.dim
-                text: Backend.bootstrap ? "İlk Kor Merkezi inşası bekleniyor: bar ve Hyprland canlı katmanı switch sonrası açılır."
+                text: Backend.bootstrap ? "İlk Kor Merkezi inşası bekleniyor: Hyprland ve kitty canlı katmanı switch sonrası açılır."
                     : Backend.liveActive ? "Canlı katman etkin: değişiklikler anında görünüyor."
                     : "Canlı katman boşta."
             }

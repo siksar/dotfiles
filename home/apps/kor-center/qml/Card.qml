@@ -10,17 +10,17 @@ Rectangle {
     property alias header: headExtra.data
     width: parent ? parent.width : 600
     implicitHeight: col.implicitHeight + 8
-    // Sayfa açılınca kartlar sırayla süzülür (stagger: sıra × 60 ms).
+    // Sayfa açılınca kartlar sırayla süzülür (stagger: sıra × 60 ms; macOS kipinde hızlı açılış).
     property int stagger: 0
     opacity: 0
-    transform: Translate { id: rise; y: 16 }
+    transform: Translate { id: rise; y: Theme.macos ? 6 : 16 }
     Component.onCompleted: enter.start()
     SequentialAnimation {
         id: enter
-        PauseAnimation { duration: Math.min(6, card.stagger) * 60 }
+        PauseAnimation { duration: Theme.macos ? 0 : Math.min(6, card.stagger) * 60 }
         ParallelAnimation {
-            NumberAnimation { target: card; property: "opacity"; to: 1; duration: 520; easing.type: Easing.OutCubic }
-            NumberAnimation { target: rise; property: "y"; to: 0; duration: 620; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "opacity"; to: 1; duration: Theme.macos ? 180 : 520; easing.type: Easing.OutCubic }
+            NumberAnimation { target: rise; property: "y"; to: 0; duration: Theme.macos ? 180 : 620; easing.type: Easing.OutCubic }
         }
     }
     radius: Theme.rLarge

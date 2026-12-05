@@ -1,4 +1,5 @@
-// Kaydırıcı: turuncu iz, sürüklenir/tekerlekle adımlanır; değer etiketine tık → elle yaz.
+// Kaydırıcı: turuncu iz, sürüklenir/tekerlekle adımlanır; değer etiketine tık → elle yaz
+// (Enter, dışarı tık ya da odak kaybı uygular; Esc iptal).
 // moved(v, final): sürüklerken final=false, bırakınca/tekerlek/yazınca true.
 import QtQuick
 
@@ -72,7 +73,35 @@ Item {
         }
     }
 
-    // değer kutusu: tıkla, yaz, Enter
+    // Düzenleme oturumu: kutu odak alınca açılır; uygulama ya da iptalle kapanır. Enter,
+    // dışarı tık ve odak kaybı aynı yoldan geçer, oturum bir kez uygulanır (TextBox'taki
+    // `sent` kalıbının karşılığı); Esc oturumu uygulamadan kapatır.
+    property bool editing: false
+    function commitEdit() {
+        if (!sl.editing) return;
+        sl.editing = false;
+        var v = parseFloat(input.text.replace(",", "."));
+        if (!isNaN(v)) sl.moved(sl.snap(v), true);
+    }
+
+    // Düzenleme açıkken pencerede başka yere basılırsa kutu odağı bırakır (odak kaybı uygular).
+    // Tık engellenmez: basış alttaki öğeye de geçer.
+    MouseArea {
+        id: outside
+        parent: sl.Window.contentItem
+        anchors.fill: parent
+        z: 100000
+        enabled: input.activeFocus
+        onPressed: m => {
+            if (!valueBox.contains(valueBox.mapFromItem(outside, m.x, m.y))) {
+                sl.commitEdit();
+                input.focus = false;
+            }
+            m.accepted = false;
+        }
+    }
+
+    // değer kutusu: tıkla, yaz; Enter / dışarı tık / odak kaybı uygular, Esc iptal eder
     Rectangle {
         id: valueBox
         anchors.right: parent.right
@@ -102,12 +131,9 @@ Item {
             font.family: Theme.face; font.pixelSize: 12
             selectByMouse: true
             selectionColor: Theme.alpha(Theme.accent, 0.4)
-            onAccepted: {
-                var v = parseFloat(text.replace(",", "."));
-                if (!isNaN(v)) sl.moved(sl.snap(v), true);
-                focus = false;
-            }
-            Keys.onEscapePressed: focus = false
+            onAccepted: { sl.commitEdit(); focus = false; }
+            onActiveFocusChanged: { if (activeFocus) sl.editing = true; else sl.commitEdit(); }
+            Keys.onEscapePressed: { sl.editing = false; focus = false; }
         }
         MouseArea {
             id: vbArea

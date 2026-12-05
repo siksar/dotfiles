@@ -40,8 +40,13 @@ Item {
     // ── düzenleyici durumu ──────────────────────────────────────────────────
     property int editIndex: -2        // -2 kapalı, -1 yeni, ≥0 düzenlenen
     property var draft: ({})
-    function openNew() { kp.draft = { mods: "SUPER", key: "", action: "exec", arg: "", desc: "", repeat: false, locked: false }; kp.editIndex = -1; }
-    function openEdit(i) { kp.draft = Object.assign({}, kp.custom[i]); kp.editIndex = i; }
+    // Odaktaki kutu tb.text değişince kendini eşitlemez (TextBox.qml); taslak değişince elle eşitle.
+    function syncBoxes() {
+        argBox.input.focus = false; argBox.input.text = argBox.text;
+        descBox.input.focus = false; descBox.input.text = descBox.text;
+    }
+    function openNew() { kp.draft = { mods: "SUPER", key: "", action: "exec", arg: "", desc: "", repeat: false, locked: false }; kp.editIndex = -1; kp.syncBoxes(); }
+    function openEdit(i) { kp.draft = Object.assign({}, kp.custom[i]); kp.editIndex = i; kp.syncBoxes(); }
     function closeEditor() { kp.editIndex = -2; }
     function dset(k, v) { var d = Object.assign({}, kp.draft); d[k] = v; kp.draft = d; }
     function comboOf(d) { return d.mods ? d.mods + " + " + d.key : d.key; }
@@ -183,13 +188,14 @@ Item {
                         }
                     }
                     TextBox {
+                        id: argBox
                         width: parent.width
                         mono: true
                         text: kp.draft.arg || ""
                         placeholder: kp.draft.action === "lua" ? "hl.dsp.window.float({ action = \"toggle\" })" : kp.draft.action === "global" ? "uygulama:eylem" : "komut"
                         onEdited: t => kp.dset("arg", t)
                     }
-                    TextBox { width: parent.width; text: kp.draft.desc || ""; placeholder: "Açıklama (Kısayollar listesinde görünür)"; onEdited: t => kp.dset("desc", t) }
+                    TextBox { id: descBox; width: parent.width; text: kp.draft.desc || ""; placeholder: "Açıklama (Kısayollar listesinde görünür)"; onEdited: t => kp.dset("desc", t) }
                     Row {
                         spacing: 24
                         Row { spacing: 10; Toggle { checked: !!kp.draft.repeat; onToggled: v => kp.dset("repeat", v) } Txt { text: "Basılı tutunca tekrarla"; anchors.verticalCenter: parent.verticalCenter } }

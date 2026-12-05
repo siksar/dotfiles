@@ -5,7 +5,7 @@
 #   kor = import ./lib/kor { inherit pkgs; };
 #   kor = import ./lib/kor { inherit lib; };   # imports'ta: pkgs'e dokunmaz (özyineleme olmaz)
 #   kor.v.hypr.gaps_in      # iç içe değerler
-#   kor.get "bar.height"    # düz erişim
+#   kor.get "hypr.gaps_in"  # düz erişim
 #   kor.stamp               # değer kümesinin özeti; canlı katman (live.lua/json) buna bağlı
 #
 # Tipi tutmayan değer derlemeyi DURDURMAZ: uyarıyla varsayılana düşer (GUI zaten doğrular).
@@ -65,8 +65,6 @@ let
     else if lib.elem t [ "string" "monitorMode" "color" "time" ] then when (full (f.pattern or R.pattern) x) x
     else if t == "wallpaper" then when (full R.pattern x && (x == "" || wallpaperFile x)) x
     else if t == "enum" then (if opt != null then yes opt.value else no)
-    else if t == "modules" then
-      when (builtins.isList x && lib.all (m: lib.any (o: o.value == m) f.options) x && lib.unique x == x) x
     else if t == "list" || t == "packages" then
       when (builtins.isList x && lib.all (full (f.itemPattern or R.item)) x) x
     else if t == "binds" || t == "rules" then

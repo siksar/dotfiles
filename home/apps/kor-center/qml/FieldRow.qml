@@ -5,11 +5,10 @@ import QtQuick
 Item {
     id: row
     required property string key
-    property bool last: false
     readonly property var f: Backend.field(row.key)
     readonly property var val: Backend.value(row.key)
     readonly property bool shown: Backend.visible(row.key)
-    readonly property bool wide: f !== null && ["modules", "list", "wallpaper", "binds", "rules", "packages"].indexOf(f.type) >= 0
+    readonly property bool wide: f !== null && ["list", "wallpaper", "binds", "rules", "packages"].indexOf(f.type) >= 0
     readonly property bool changed: !Backend.isDefault(row.key)
     readonly property bool pend: Backend.isPending(row.key)
     property bool flash: false
@@ -113,7 +112,6 @@ Item {
             x: 14
             width: parent.width - 28
             sourceComponent: !row.f ? null
-                : row.f.type === "modules" ? modC
                 : row.f.type === "list" ? listC
                 : row.f.type === "wallpaper" ? wallC
                 : linkC
@@ -155,7 +153,6 @@ Item {
     Component { id: timeC; TimeBox { value: String(row.val); onChanged2: v => row.edit(v) } }
     Component { id: textC; TextBox { width: Math.min(360, row.width * 0.42); text: String(row.val); placeholder: row.f.placeholder || ""; onCommitted: t => row.edit(t) } }
     Component { id: monC; MonitorModeField { width: Math.min(300, row.width * 0.4); current: String(row.val); onPicked: v => row.edit(v) } }
-    Component { id: modC; ModulesEditor { options: row.f.options; current: row.val || []; onEdited: v => row.edit(v) } }
     Component { id: listC; ListEditor { items: row.val || []; placeholder: row.f.placeholder || "Yeni öğe"; onEdited: v => row.edit(v) } }
     Component { id: wallC; WallpaperPicker { current: String(row.val); onPicked: v => row.edit(v) } }
     Component {

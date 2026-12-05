@@ -1,5 +1,6 @@
 // Genel Bakış: sistemin anlık durumu, bekleyen değişiklikler, hızlı eylemler, flake ve git.
 import QtQuick
+import "Env.js" as Env
 
 Flickable {
     id: ov
@@ -25,6 +26,32 @@ Flickable {
         if (!ts) return "";
         var s = Math.max(0, Date.now() / 1000 - ts);
         return s < 60 ? "az önce" : s < 3600 ? Math.floor(s / 60) + " dk önce" : s < 86400 ? Math.floor(s / 3600) + " sa önce" : Math.floor(s / 86400) + " gün önce";
+    }
+    function fanLabel(m) {
+        return m === "quiet" ? "Sessiz"
+            : m === "balanced" ? "Dengeli"
+            : m === "responsive" ? "Duyarlı"
+            : m === "gaming" ? "Oyun"
+            : m === "turbo" ? "Turbo"
+            : (m || "Dengeli");
+    }
+    function profileLabel(p) {
+        return p === "balanced" ? "dengeli"
+            : p === "power-saver" ? "tasarruf"
+            : p === "performance" ? "performans"
+            : (p || "—");
+    }
+    function batterySub() {
+        if (!ov.s) return "";
+        if (ov.s.battery && (ov.s.battery.chargeLimit || ov.s.battery.healthPct)) {
+            if (Theme.macos) {
+                return ov.s.battery.chargeLimit ? ("%" + ov.s.battery.chargeLimit + " sınır") : ov.profileLabel(ov.s.profile);
+            }
+            var lim = ov.s.battery.chargeLimit ? "Limit %" + ov.s.battery.chargeLimit : "";
+            var hlt = ov.s.battery.healthPct ? " · Sağlık %" + ov.s.battery.healthPct : "";
+            return (lim + hlt).replace(/^ · /, "");
+        }
+        return ov.profileLabel(ov.s.profile);
     }
 
     // istatistik kutusu
@@ -69,6 +96,7 @@ Flickable {
         Behavior on color { ColorAnimation { duration: Theme.med } }
         Row {
             x: 14
+            width: q.width - 28
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
             Rectangle {
@@ -80,11 +108,12 @@ Flickable {
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                Txt { text: q.label; strong: true }
-                Txt { text: q.sub; size: 11; color: Theme.dim }
+                width: parent.width - 52
+                Txt { text: q.label; strong: true; elide: Text.ElideRight; width: parent.width }
+                Txt { text: q.sub; size: 11; color: Theme.dim; elide: Text.ElideRight; width: parent.width }
             }
         }
-        MouseArea { id: qa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: q.clicked() }
+        MouseArea { id: qa; anchors.fill: parent; hoverEnabled: true; cursorShape: q.busy ? Qt.ArrowCursor : Qt.PointingHandCursor; onClicked: if (!q.busy) q.clicked() }
     }
 
     Column {
@@ -101,17 +130,19 @@ Flickable {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
-                Txt { text: ov.greet() + ", zixar"; size: 30; strong: true }
+                Txt { text: ov.greet() + ", " + (Env.user === "abla" ? "Abla" : (Env.user || "zixar")); size: 30; strong: true }
                 Txt {
-                    text: ov.s ? "NixOS " + ov.s.nixos + " · çekirdek " + ov.s.kernel + " · " + ov.dur(ov.s.uptime) + " açık" : "Sistem bilgisi okunuyor…"
+                    text: !ov.s ? "Sistem bilgisi okunuyor…"
+                        : Theme.plasma ? ("NixOS " + ov.s.nixos + " · " + ov.dur(ov.s.uptime) + " açık")
+                        : ("NixOS " + ov.s.nixos + " · çekirdek " + ov.s.kernel + " · " + ov.dur(ov.s.uptime) + " açık")
                     color: Theme.dim; size: 13
                 }
             }
             Row {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-                Chip { visible: !!(ov.s && ov.s.rebootNeeded); kind: "warn"; icon: "restart_alt"; text: "yeniden başlatma bekliyor" }
-                Chip { visible: Backend.bootstrap; kind: "info"; icon: "bolt"; text: "canlı katman ilk inşadan sonra" }
+                Chip { visible: !Theme.plasma && !!(ov.s && ov.s.rebootNeeded); kind: "warn"; icon: "restart_alt"; text: "yeniden başlatma bekliyor" }
+                Chip { visible: !Theme.plasma && Backend.bootstrap; kind: "info"; icon: "bolt"; text: "canlı katman ilk inşadan sonra" }
             }
         }
 
@@ -131,7 +162,7 @@ Flickable {
                 width: parent.w
                 icon: ov.s && ov.s.ac ? "power" : "battery_full"; label: ov.s && ov.s.ac ? "Fişte" : "Pilde"; tone: Theme.success
                 value: ov.s && ov.s.battery ? ov.s.battery.pct + "%" : "—"
-                sub: ov.s ? (ov.s.profile === "balanced" ? "dengeli" : ov.s.profile === "power-saver" ? "tasarruf" : ov.s.profile === "performance" ? "performans" : ov.s.profile) : ""
+                sub: ov.batterySub()
             }
             Stat {
                 width: parent.w
@@ -154,20 +185,21 @@ Flickable {
             Grid {
                 x: 12
                 width: parent.width - 24
-                columns: 3
+                columns: Theme.plasma ? 3 : 4
                 spacing: 10
                 bottomPadding: 12
-                readonly property real w: (width - 2 * spacing) / 3
+                readonly property real w: (width - (columns - 1) * spacing) / columns
                 Quick {
                     id: awakeQ
                     width: parent.w
                     icon: "coffee"; label: "Uyanık kal"
                     sub: on ? "Uyku ve kapak kilitli" : "Laptop normal uyur"
                     on: !!(ov.s && ov.s.awake)
-                    onClicked: { busy = true; Backend.call(["awake", on ? "off" : "on"], function () { awakeQ.busy = false; Backend.refreshSys(); }); }
+                    onClicked: { busy = true; Backend.call(["awake", on ? "off" : "on"], function (r) { awakeQ.busy = false; if (!r.ok) Backend.toast(r.error || "uyanık kal başarısız", "error"); Backend.refreshSys(); }); }
                 }
                 Quick {
                     id: nightQ
+                    visible: !Theme.plasma
                     width: parent.w
                     icon: "bedtime"; label: "Gece kipi"
                     on: !!(ov.s && ov.s.night && ov.s.night.active)
@@ -175,6 +207,24 @@ Flickable {
                     onClicked: { busy = true; Backend.call(["night", on ? "off" : "on"], function (r) { nightQ.busy = false; if (!r.ok) Backend.toast(r.error || "gece kipi", "error"); Backend.refreshSys(); }); }
                 }
                 Quick {
+                    id: travelQ
+                    width: parent.w
+                    icon: "flight_takeoff"; label: "Seyahat kipi"
+                    on: !!(ov.s && ov.s.battery && ov.s.battery.travelMode)
+                    sub: on ? "%100 tam şarj açık · kapat" : "Günlük sınır (%" + (ov.s && ov.s.battery && ov.s.battery.defaultChargeLimit ? ov.s.battery.defaultChargeLimit : 80) + ")"
+                    onClicked: { busy = true; Backend.call(["travel", on ? "off" : "on"], function (r) { travelQ.busy = false; if (!r.ok) Backend.toast(r.error || "seyahat kipi başarısız", "error"); Backend.refreshSys(); }); }
+                }
+                Quick {
+                    id: fanQ
+                    visible: Theme.plasma
+                    width: parent.w
+                    icon: "mode_fan"; label: "Fan modu"
+                    on: !!(ov.s && ov.s.fanMode && ov.s.fanMode !== "balanced" && ov.s.fanMode !== "quiet")
+                    sub: "Şu an: " + ov.fanLabel(ov.s ? ov.s.fanMode : "") + " · sıradakine geç"
+                    onClicked: { busy = true; Backend.call(["fan", "cycle"], function (r) { fanQ.busy = false; if (!r.ok) Backend.toast(r.error || "fan modu değiştirilemedi", "error"); Backend.refreshSys(); }); }
+                }
+                Quick {
+                    visible: !Theme.plasma
                     width: parent.w
                     icon: "construction"; label: "İnşa ve test"
                     sub: Backend.running ? Backend.running.label + "…" : "Doğrula, inşa et, uygula"
@@ -184,7 +234,50 @@ Flickable {
             }
         }
 
+        // ── pil ve fan yönetimi (Plasma kipi) ──────────────────────────────
+        Card {
+            visible: Theme.plasma
+            title: "Pil ve fan yönetimi"
+            icon: "tune"
+            subtitle: "Donanım fan eğrisi ve batarya sağlık özeti"
+            Column {
+                x: 18
+                width: parent.width - 36
+                bottomPadding: 14
+                spacing: 12
+                Row {
+                    width: parent.width
+                    spacing: 12
+                    Txt { text: "Fan profili"; anchors.verticalCenter: parent.verticalCenter; strong: true }
+                    Segmented {
+                        anchors.verticalCenter: parent.verticalCenter
+                        options: [
+                            { value: "quiet", label: "Sessiz" },
+                            { value: "balanced", label: "Dengeli" },
+                            { value: "responsive", label: "Duyarlı" },
+                            { value: "gaming", label: "Oyun" },
+                            { value: "turbo", label: "Turbo" }
+                        ]
+                        current: ov.s && ov.s.fanMode ? ov.s.fanMode : "balanced"
+                        onPicked: v => Backend.call(["fan", "set", v], function (r) {
+                            if (!r.ok) Backend.toast(r.error || "fan modu ayarlanamadı", "error");
+                            Backend.refreshSys();
+                        })
+                    }
+                }
+                Txt {
+                    width: parent.width
+                    size: 12; color: Theme.dim
+                    text: "Pil sağlığı: " + (ov.s && ov.s.battery && ov.s.battery.healthPct ? "%" + ov.s.battery.healthPct : "—")
+                        + "  ·  Şarj döngüsü: " + (ov.s && ov.s.battery && ov.s.battery.cycles !== null && ov.s.battery.cycles !== undefined ? ov.s.battery.cycles : "—")
+                        + "  ·  Güç profili: " + (ov.s ? ov.profileLabel(ov.s.profile) : "—")
+                        + "  ·  Şarj limiti: " + (ov.s && ov.s.battery && ov.s.battery.chargeLimit ? "%" + ov.s.battery.chargeLimit : "—")
+                }
+            }
+        }
+
         Row {
+            visible: !Theme.plasma
             width: parent.width
             spacing: 18
 
@@ -280,7 +373,7 @@ Flickable {
                             model: ov.s && ov.s.night ? ov.s.night.timers : []
                             Txt {
                                 required property var modelData
-                                text: (modelData.unit.indexOf("start") >= 0 || modelData.unit.indexOf("-on") >= 0 ? "Söndür: " : "Yak: ") + modelData.next
+                                text: (modelData.unit.indexOf("start") >= 0 ? "Söndür: " : "Yak: ") + modelData.next
                                 size: 12; color: Theme.dim
                             }
                         }
@@ -291,6 +384,7 @@ Flickable {
         }
 
         Row {
+            visible: !Theme.plasma
             width: parent.width
             spacing: 18
 

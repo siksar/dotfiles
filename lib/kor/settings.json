@@ -1,6 +1,8 @@
 {
+  "apps.backup": false,
+  "apps.externalDisplay": false,
   "display.vrr_ac": 0,
   "input.accel_profile": "adaptive",
   "term.cursorShape": "underline",
-  "theme.wallpaper": "kor.svg"
+  "theme.wallpaper": "foggy-ridge.jpg"
 }

@@ -7,9 +7,11 @@ Item {
     property var page: null
 
     Timer { interval: 4000; repeat: true; running: Backend.running === null; triggeredOnStart: true; onTriggered: Backend.pollOps() }
+    // Görünen günlüğün iş adı (geçmişten açılan başka iş olabilir); bilinmiyorsa boş.
+    function logName() { return Backend.tailPath ? Backend.tailPath.split("/").pop().replace(/\.log$/, "") : ""; }
     property var gens: []
     function loadGens() { Backend.call(["gens"], function (r) { if (r.ok) bp.gens = r.generations; }); }
-    Component.onCompleted: loadGens()
+    Component.onCompleted: { loadGens(); syncLog(); }
     // Sayfa açılınca: iş yoksa son işin günlüğünü göster (boş konsol yerine).
     property bool autoLoaded: false
     Connections {
@@ -22,6 +24,32 @@ Item {
         }
     }
     Connections { target: Backend; function onOpFinished(rec) { bp.loadGens(); } }
+
+    // Günlük görünümü: Backend her flush'ta yeni dizi atar; ListView'a doğrudan bağlamak modeli
+    // sıfırlayıp kaydırmayı başa atar. Yerel ListModel'e yalnız eklenen satırlar yazılır.
+    ListModel { id: logModel }
+    property var shown: []   // modele yansıyan son dizi (Backend dizileri yerinde değişmez)
+    function syncLog() {
+        var n = Backend.logLines, p = bp.shown, c = p.length;
+        bp.shown = n;
+        if (n.length === 0) { if (c > 0) logModel.clear(); return; }
+        var k = -1, i, m;
+        if (c > 0) {
+            // 4000 aşılınca Backend baştan kırpar: eski dizinin k'dan sonrası yeni dizinin başıdır
+            // (tekrarlı satırlar uçları eşleştirebilir; adayın tamamı doğrulanır).
+            for (i = 0; i < c && c - i <= n.length; i++) {
+                if (p[i] !== n[0]) continue;
+                for (m = 1; m < c - i && p[i + m] === n[m]; m++);
+                if (m >= c - i) { k = i; break; }
+            }
+        } else k = 0;
+        if (k < 0) { logModel.clear(); k = 0; c = 0; }
+        else if (k > 0) { logModel.remove(0, k); c -= k; }
+        var add = [];
+        for (i = c; i < n.length; i++) add.push({ line: n[i] });
+        if (add.length) logModel.append(add);
+    }
+    Connections { target: Backend; function onLogLinesChanged() { bp.syncLog(); } }
 
     readonly property var ops: [
         { id: "eval", icon: "fact_check", title: "Doğrula", sub: "Sistem + Home Manager eval", priv: false },
@@ -167,7 +195,7 @@ Item {
                 subtitle: Backend.running ? (Backend.step || "başlıyor…") : (Backend.opsState && Backend.opsState.last ? "Son iş günlüğü" : "Bir iş başlatınca çıktısı burada akar")
                 header: [
                     Btn { small: true; kind: "ghost"; icon: "content_copy"; text: "Kopyala"; visible: Backend.logLines.length > 0
-                          onClicked: Backend.call(["copy-log"], function (r) { if (r.ok) Backend.toast("Günlük panoya kopyalandı", "success"); else Backend.toast(r.error || "kopyalanamadı", "error"); }) },
+                          onClicked: Backend.call(bp.logName() ? ["copy-log", bp.logName()] : ["copy-log"], function (r) { if (r.ok) Backend.toast("Günlük panoya kopyalandı", "success"); else Backend.toast(r.error || "kopyalanamadı", "error"); }) },
                     Btn { small: true; kind: "ghost"; icon: "history"; text: "Son günlük"; visible: Backend.running === null && Backend.opsState && Backend.opsState.last
                           onClicked: Backend.loadLastLog(Backend.opsState.last.name) }
                 ]
@@ -239,27 +267,27 @@ Item {
                         id: log
                         anchors.fill: parent
                         anchors.margins: 12
-                        model: Backend.logLines
+                        model: logModel
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         property bool follow: true
                         onMovementEnded: follow = atYEnd
                         onCountChanged: if (follow) Qt.callLater(positionViewAtEnd)
                         delegate: Text {
-                            required property string modelData
+                            required property string line
                             width: log.width
-                            text: modelData
+                            text: line
                             wrapMode: Text.WrapAnywhere
                             textFormat: Text.PlainText
                             font.family: Theme.mono
                             font.pixelSize: 12
                             renderType: Text.NativeRendering
-                            color: /error|HATA|failed|başarısız/i.test(modelData) ? Theme.error
-                                : /^warning|uyarı/i.test(modelData) ? Theme.warn
-                                : modelData.indexOf("▶") === 0 ? Theme.accent
-                                : modelData.indexOf("$ ") === 0 || modelData.indexOf("──") === 0 ? Theme.faint
-                                : modelData.indexOf("▸") === 0 ? Theme.info
-                                : /^\s*[\w.+-]+: .*(→|∅|ε)/.test(modelData) ? Theme.success
+                            color: /error|HATA|failed|başarısız/i.test(line) ? Theme.error
+                                : /^warning|uyarı/i.test(line) ? Theme.warn
+                                : line.indexOf("▶") === 0 ? Theme.accent
+                                : line.indexOf("$ ") === 0 || line.indexOf("──") === 0 ? Theme.faint
+                                : line.indexOf("▸") === 0 ? Theme.info
+                                : /^\s*[\w.+-]+: .*(→|∅|ε)/.test(line) ? Theme.success
                                 : Theme.ink
                         }
                     }

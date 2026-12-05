@@ -9,13 +9,16 @@ Item {
     property bool searching: false
     property string lastQuery: ""
     property string err: ""
+    property int reqId: 0
     readonly property var sysPkgs: Backend.value("packages.system") || []
     readonly property var homePkgs: Backend.value("packages.home") || []
     function search(q) {
         q = q.trim();
         if (q.length < 2) return;
         pp.searching = true; pp.err = ""; pp.lastQuery = q;
+        var id = ++pp.reqId;
         Backend.call(["pkgsearch", q], function (r) {
+            if (id !== pp.reqId) return;
             pp.searching = false;
             if (r.ok) pp.results = r.items; else { pp.results = []; pp.err = r.error || "arama başarısız"; }
         });

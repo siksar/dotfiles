@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Kor Merkezi şeması — tek kaynak. GUI formları, korctl doğrulaması ve Nix varsayılanları buradan. Değerler settings.json'da (yalnız varsayılandan farklı olanlar). live: hypr = hyprctl eval (lua yolu), reload = hyprctl reload, shell = bar/başlatıcı canlı okur, kitty = kor-live.conf + USR1, cmd = korctl işleyicisi; yoksa yalnız inşa.",
+  "about": "Kor Merkezi şeması — tek kaynak. GUI formları, korctl doğrulaması ve Nix varsayılanları buradan. Değerler settings.json'da (yalnız varsayılandan farklı olanlar). live: hypr = hyprctl eval (lua yolu), reload = hyprctl reload, kitty = kor-live.conf + USR1, cmd = korctl işleyicisi; yoksa yalnız inşa.",
   "validation": {
     "about": "Doğrulama kuralları — tek kaynak. korctl (check/validate) ve lib/kor/default.nix (check) bu bloğu okur; ikisi aynı kuralı uygular, tests/test_kor.py ikisini karşılaştırır. Desenler tam eşleşmedir ve Python re ile POSIX ERE'nin ortak alt kümesinde yazılır (\\d, \\s, (?:) yok). Alan kendi deseni için 'pattern' (dize) ya da 'itemPattern' (liste öğesi) taşıyabilir; yoksa tipinki geçer.",
     "types": {
@@ -52,13 +52,13 @@
         { "title": "Tema", "fields": [
           { "key": "theme.palette", "label": "Palet", "type": "enum", "default": "kor",
             "options": [
-              { "value": "kor", "label": "Kor", "swatch": ["#16120f", "#221c17", "#d9823f", "#efe4d6"] },
-              { "value": "zixar-main", "label": "Zixar", "swatch": ["#1f1f28", "#2a2a37", "#7e9cd8", "#dcd7ba"] },
-              { "value": "ergenekon", "label": "Ergenekon", "swatch": ["#1d1a17", "#2b2621", "#c9772f", "#e6d8c3"] },
+              { "value": "kor", "label": "Kor", "swatch": ["#16120f", "#1d1814", "#d9823f", "#efe4d6"] },
+              { "value": "zixar-main", "label": "Zixar", "swatch": ["#1a1c23", "#15161c", "#3a6ea5", "#e6e1cf"] },
+              { "value": "ergenekon", "label": "Ergenekon", "swatch": ["#2a2018", "#201812", "#3d6fa3", "#ede0c8"] },
               { "value": "kanagawa-dragon", "label": "Kanagawa", "swatch": ["#181616", "#282727", "#8ba4b0", "#c5c9c5"] },
-              { "value": "clouds-dusk", "label": "Alacakaranlık", "swatch": ["#1b1d2b", "#262a3d", "#e0a67a", "#e2e2ec"] }
+              { "value": "clouds-dusk", "label": "Alacakaranlık", "swatch": ["#1a1d22", "#22262c", "#8aa3bd", "#cfd3d6"] }
             ],
-            "help": "Stylix base16 paleti (GTK, Qt, mako, hyprlock, kenarlık). Kor dışındaki paletlerde ada Ryoku renklerini izler." },
+            "help": "Stylix base16 paleti (GTK, Qt, mako, hyprlock, kenarlık)." },
           { "key": "theme.wallpaper", "label": "Duvar kağıdı", "type": "wallpaper", "default": "", "live": "cmd",
             "help": "Boş = paletin kendi duvar kağıdı. Seçim anında ekrana gelir; kalıcı olması için inşa et." }
         ]},
@@ -103,7 +103,7 @@
           { "key": "hypr.blur.vibrancy", "label": "Canlılık", "type": "float", "default": 0.17, "min": 0, "max": 1, "step": 0.01, "live": "hypr", "lua": "decoration.blur.vibrancy", "requires": "hypr.blur.enabled" },
           { "key": "hypr.blur.noise", "label": "Gren", "type": "float", "default": 0.01, "min": 0, "max": 0.2, "step": 0.005, "live": "hypr", "lua": "decoration.blur.noise", "requires": "hypr.blur.enabled" },
           { "key": "hypr.glass.enabled", "label": "hyprglass cam pencereler", "type": "bool", "default": true, "live": "reload",
-            "help": "Pencerelerin arkasında Ryoku camı (kırılma + bulanıklık)." },
+            "help": "Pencerelerin arkasında cam (kırılma + bulanıklık)." },
           { "key": "hypr.glass.blur_strength", "label": "Cam bulanıklığı", "type": "float", "default": 2.0, "min": 0, "max": 6, "step": 0.1, "live": "reload", "requires": "hypr.glass.enabled" },
           { "key": "hypr.glass.opacity", "label": "Cam yoğunluğu", "type": "float", "default": 0.51, "min": 0, "max": 1, "step": 0.01, "live": "reload", "requires": "hypr.glass.enabled" },
           { "key": "hypr.glass.tint", "label": "Cam tonu", "type": "color", "alpha": true, "default": "#3a302922", "live": "reload", "requires": "hypr.glass.enabled" }
@@ -164,9 +164,7 @@
           { "key": "hypr.anim.windowsIn", "label": "Pencere açılışı", "type": "enum", "default": "popin 78%", "live": "reload", "requires": "hypr.anim.enabled",
             "options": [ { "value": "popin 78%", "label": "Büyüyerek (popin)" }, { "value": "slide", "label": "Kayarak" }, { "value": "gnomed", "label": "GNOME" }, { "value": "fade", "label": "Solarak" } ] },
           { "key": "hypr.anim.workspaces", "label": "Alan geçişi", "type": "enum", "default": "slidefade 15%", "live": "reload", "requires": "hypr.anim.enabled",
-            "options": [ { "value": "slidefade 15%", "label": "Kayıp sol" }, { "value": "slide", "label": "Kay" }, { "value": "slidevert", "label": "Dikey kay" }, { "value": "slidefadevert 15%", "label": "Dikey kayıp sol" }, { "value": "fade", "label": "Sol" } ] },
-          { "key": "shell.motion", "label": "Bar ve başlatıcı hareket çarpanı", "type": "float", "default": 1, "min": 0.5, "max": 2.5, "step": 0.05, "unit": "×", "live": "shell",
-            "help": "Kor adası, paneller ve başlatıcının açılıp kapanma süresi." }
+            "options": [ { "value": "slidefade 15%", "label": "Kayıp sol" }, { "value": "slide", "label": "Kay" }, { "value": "slidevert", "label": "Dikey kay" }, { "value": "slidefadevert 15%", "label": "Dikey kayıp sol" }, { "value": "fade", "label": "Sol" } ] }
         ]}
       ]},
 
@@ -201,97 +199,8 @@
         ]}
       ]},
 
-    { "id": "bar", "title": "Bar", "icon": "toolbar",
-      "subtitle": "Kor adası: yerleşim, bölümler, cam",
-      "groups": [
-        { "title": "Yerleşim", "fields": [
-          { "key": "bar.position", "label": "Konum", "type": "enum", "default": "top", "live": "shell",
-            "options": [ { "value": "top", "label": "Üst" }, { "value": "bottom", "label": "Alt" } ] },
-          { "key": "bar.align", "label": "Hizalama", "type": "enum", "default": "center", "live": "shell",
-            "options": [ { "value": "left", "label": "Sol" }, { "value": "center", "label": "Orta" }, { "value": "right", "label": "Sağ" } ] },
-          { "key": "bar.margin", "label": "Kenar payı", "type": "int", "default": 8, "min": 0, "max": 32, "unit": "px", "live": "shell" },
-          { "key": "bar.sideMargin", "label": "Yan pay (sol/sağ hizada)", "type": "int", "default": 12, "min": 0, "max": 64, "unit": "px", "live": "shell" },
-          { "key": "bar.height", "label": "Hap yüksekliği", "type": "int", "default": 36, "min": 28, "max": 52, "unit": "px", "live": "shell" },
-          { "key": "bar.fontSize", "label": "Yazı boyutu", "type": "int", "default": 13, "min": 10, "max": 18, "unit": "px", "live": "shell" },
-          { "key": "bar.reserve", "label": "Pencereler barın altına girmesin", "type": "bool", "default": true, "live": "shell" }
-        ]},
-        { "title": "Bölümler", "fields": [
-          { "key": "bar.modules", "label": "Hap bölümleri", "type": "modules", "default": ["workspaces", "clock", "net", "audio", "battery"], "live": "shell",
-            "options": [
-              { "value": "launcher", "label": "Başlatıcı düğmesi", "icon": "apps" },
-              { "value": "workspaces", "label": "Çalışma alanları", "icon": "more_horiz" },
-              { "value": "window", "label": "Odaktaki pencere", "icon": "web_asset" },
-              { "value": "media", "label": "Çalan medya", "icon": "music_note" },
-              { "value": "clock", "label": "Saat ve tarih", "icon": "schedule" },
-              { "value": "stats", "label": "CPU / RAM", "icon": "memory" },
-              { "value": "net", "label": "Ağ", "icon": "wifi" },
-              { "value": "bluetooth", "label": "Bluetooth", "icon": "bluetooth" },
-              { "value": "audio", "label": "Ses", "icon": "volume_up" },
-              { "value": "battery", "label": "Pil", "icon": "battery_full" },
-              { "value": "awake", "label": "Uyanık tut göstergesi", "icon": "coffee" },
-              { "value": "power", "label": "Güç düğmesi", "icon": "power_settings_new" }
-            ],
-            "help": "Sürükleyerek sırala, anahtarla aç/kapa. Ayırıcılar kendiliğinden konur." },
-          { "key": "bar.workspaces.min", "label": "Her zaman görünen alan", "type": "int", "default": 4, "min": 1, "max": 10, "live": "shell" },
-          { "key": "bar.workspaces.style", "label": "Alan göstergesi", "type": "enum", "default": "dots", "live": "shell",
-            "options": [ { "value": "dots", "label": "Noktalar" }, { "value": "numbers", "label": "Rakamlar" } ] },
-          { "key": "bar.clock.seconds", "label": "Saniyeyi göster", "type": "bool", "default": false, "live": "shell" },
-          { "key": "bar.clock.date", "label": "Tarih biçimi", "type": "enum", "default": "ddd d MMM", "live": "shell",
-            "options": [ { "value": "ddd d MMM", "label": "Cmt 17 Eki" }, { "value": "d MMMM dddd", "label": "17 Ekim Cumartesi" }, { "value": "dd.MM.yyyy", "label": "17.10.2026" }, { "value": "", "label": "Gizle" } ] },
-          { "key": "bar.battery.percent", "label": "Pil yüzdesi", "type": "bool", "default": true, "live": "shell" },
-          { "key": "bar.battery.warn", "label": "Düşük pil uyarısı", "type": "int", "default": 20, "min": 5, "max": 50, "unit": "%", "live": "shell" }
-        ]},
-        { "title": "Cam ve panel", "fields": [
-          { "key": "bar.glass", "label": "Hap yoğunluğu", "type": "float", "default": 0.78, "min": 0.2, "max": 1, "step": 0.01, "live": "shell" },
-          { "key": "bar.border", "label": "İnce kenar çizgisi", "type": "bool", "default": true, "live": "shell" },
-          { "key": "bar.cardOpacity", "label": "Panel yoğunluğu", "type": "float", "default": 0.86, "min": 0.4, "max": 1, "step": 0.01, "live": "shell" },
-          { "key": "bar.cardWidth", "label": "Panel genişliği", "type": "int", "default": 360, "min": 300, "max": 520, "step": 4, "unit": "px", "live": "shell" },
-          { "key": "bar.cardRadius", "label": "Panel köşesi", "type": "int", "default": 20, "min": 6, "max": 32, "unit": "px", "live": "shell" },
-          { "key": "bar.closeDelay", "label": "İmleç çıkınca kapanma", "type": "int", "default": 420, "min": 0, "max": 2000, "step": 20, "unit": "ms", "live": "shell" },
-          { "key": "bar.hoverOpen", "label": "Üstüne gelince paneli aç", "type": "bool", "default": false, "live": "shell" },
-          { "key": "bar.scrollWorkspaces", "label": "Tekerlek ile alan değiştir", "type": "bool", "default": true, "live": "shell" }
-        ]}
-      ]},
-
-    { "id": "launcher", "title": "Başlatıcı", "icon": "search",
-      "subtitle": "Super+Space kartı: görünüm ve içerik",
-      "groups": [
-        { "title": "Görünüm", "fields": [
-          { "key": "launcher.width", "label": "Genişlik", "type": "int", "default": 560, "min": 420, "max": 860, "step": 10, "unit": "px", "live": "shell" },
-          { "key": "launcher.rows", "label": "Görünen satır", "type": "int", "default": 7, "min": 4, "max": 12, "live": "shell" },
-          { "key": "launcher.rowHeight", "label": "Satır yüksekliği", "type": "int", "default": 52, "min": 40, "max": 68, "unit": "px", "live": "shell" },
-          { "key": "launcher.position", "label": "Konum", "type": "enum", "default": "top", "live": "shell",
-            "options": [ { "value": "top", "label": "Üst (adanın altı)" }, { "value": "center", "label": "Ekran ortası" } ] },
-          { "key": "launcher.opacity", "label": "Kart yoğunluğu", "type": "float", "default": 0.82, "min": 0.4, "max": 1, "step": 0.01, "live": "shell" },
-          { "key": "launcher.dim", "label": "Arkayı karart", "type": "float", "default": 0.22, "min": 0, "max": 0.6, "step": 0.02, "live": "shell" },
-          { "key": "launcher.hints", "label": "Alt satırda tuş ipuçları", "type": "bool", "default": true, "live": "shell" }
-        ]},
-        { "title": "İçerik", "fields": [
-          { "key": "launcher.frecency", "label": "Sık kullanılanlar üstte", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.halfLife", "label": "Sıklık yarı ömrü", "type": "int", "default": 14, "min": 1, "max": 90, "unit": "gün", "live": "shell", "requires": "launcher.frecency" },
-          { "key": "launcher.windows", "label": "Açık pencereler", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.commands", "label": "Masaüstü komutları", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.calculator", "label": "= hesap makinesi", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.shell", "label": "> terminal komutu", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.web", "label": "Web araması önerisi", "type": "bool", "default": true, "live": "shell" },
-          { "key": "launcher.browser", "label": "Tarayıcı komutu", "type": "string", "default": "zen-beta", "live": "shell", "requires": "launcher.web", "pattern": "(/|[A-Za-z0-9_])[A-Za-z0-9._/+-]*", "patternError": "tek komut adı ya da mutlak yol (argüman yok)" },
-          { "key": "launcher.terminal", "label": "Terminal", "type": "string", "default": "kitty", "live": "shell", "pattern": "(/|[A-Za-z0-9_])[A-Za-z0-9._/+-]*", "patternError": "tek komut adı ya da mutlak yol (argüman yok)" }
-        ]},
-        { "title": "Güç menüsü (Super+Esc)", "fields": [
-          { "key": "launcher.power", "label": "Görünen eylemler", "type": "modules", "default": ["lock", "suspend", "logout", "reboot", "poweroff"], "live": "shell",
-            "options": [
-              { "value": "lock", "label": "Kilitle", "icon": "lock" },
-              { "value": "suspend", "label": "Uyku", "icon": "bedtime" },
-              { "value": "logout", "label": "Oturumu kapat", "icon": "logout" },
-              { "value": "reboot", "label": "Yeniden başlat", "icon": "restart_alt" },
-              { "value": "poweroff", "label": "Kapat", "icon": "power_settings_new" },
-              { "value": "firmware", "label": "UEFI ayarları", "icon": "memory" }
-            ] }
-        ]}
-      ]},
-
-    { "id": "notify", "title": "Bildirim ve kilit", "icon": "notifications",
-      "subtitle": "mako kartları, hyprlock ekranı",
+    { "id": "notify", "title": "Bildirim", "icon": "notifications",
+      "subtitle": "mako kartları",
       "groups": [
         { "title": "Bildirimler", "fields": [
           { "key": "notify.anchor", "label": "Konum", "type": "enum", "default": "top-right",
@@ -301,13 +210,6 @@
           { "key": "notify.maxVisible", "label": "Aynı anda en çok", "type": "int", "default": 5, "min": 1, "max": 10 },
           { "key": "notify.radius", "label": "Köşe", "type": "int", "default": 12, "min": 0, "max": 28, "unit": "px" },
           { "key": "notify.fontSize", "label": "Yazı boyutu", "type": "int", "default": 11, "min": 8, "max": 16, "unit": "pt" }
-        ]},
-        { "title": "Kilit ekranı", "fields": [
-          { "key": "lock.blur", "label": "Arka plan bulanıklığı", "type": "int", "default": 3, "min": 0, "max": 6 },
-          { "key": "lock.brightness", "label": "Arka plan parlaklığı", "type": "float", "default": 0.55, "min": 0.1, "max": 1, "step": 0.05 },
-          { "key": "lock.clockSize", "label": "Saat boyutu", "type": "int", "default": 200, "min": 80, "max": 320, "step": 10, "unit": "pt" },
-          { "key": "lock.media", "label": "Çalan şarkıyı göster", "type": "bool", "default": true },
-          { "key": "lock.battery", "label": "Pili göster", "type": "bool", "default": true }
         ]}
       ]},
 
@@ -347,14 +249,14 @@
       "subtitle": "Klavye ve fare RGB",
       "groups": [
         { "title": "Klavye", "fields": [
-          { "key": "rgb.kbd.color", "label": "Renk", "type": "color", "default": "#ff7800", "live": "cmd",
+          { "key": "rgb.kbd.color", "label": "Renk", "type": "color", "pattern": "#[0-9a-fA-F]{6}", "patternError": "renk #rrggbb olmalı", "default": "#ff7800", "live": "cmd",
             "presets": ["#ff7800", "#d9823f", "#c8553d", "#ebbd5f", "#8fb0c6", "#b4778d", "#76a69c", "#ffffff"] },
           { "key": "rgb.kbd.brightness", "label": "Parlaklık", "type": "int", "default": 66, "min": 0, "max": 100, "unit": "%", "live": "cmd" },
           { "key": "rgb.kbd.effect", "label": "Efekt", "type": "enum", "default": "static", "live": "cmd",
             "options": [ { "value": "static", "label": "Sabit" }, { "value": "breathe", "label": "Nefes" }, { "value": "rainbow", "label": "Gökkuşağı" } ] }
         ]},
         { "title": "Fare (Glorious Model I)", "fields": [
-          { "key": "rgb.mouse.color", "label": "Renk", "type": "color", "default": "#ff7800", "live": "cmd",
+          { "key": "rgb.mouse.color", "label": "Renk", "type": "color", "pattern": "#[0-9a-fA-F]{6}", "patternError": "renk #rrggbb olmalı", "default": "#ff7800", "live": "cmd",
             "presets": ["#ff7800", "#d9823f", "#c8553d", "#ebbd5f", "#8fb0c6", "#b4778d", "#76a69c", "#ffffff"] },
           { "key": "rgb.mouse.mode", "label": "Kip", "type": "enum", "default": "Custom", "live": "cmd",
             "options": [ { "value": "Custom", "label": "Sabit" }, { "value": "Breathing", "label": "Nefes" }, { "value": "Spectrum Cycle", "label": "Tayf" }, { "value": "Rainbow Wave", "label": "Gökkuşağı" }, { "value": "Off", "label": "Kapalı" } ] }
@@ -403,10 +305,14 @@
       "subtitle": "Modülleri aç/kapa (inşa gerekir)",
       "groups": [
         { "title": "Masaüstü", "fields": [
-          { "key": "apps.ryoku", "label": "Ryoku (SDDM oturumu + Hyprland barı)", "type": "bool", "default": true, "scope": "system",
-            "help": "Hyprland oturumunun barı ve başlatıcısı, pano (Super+V), duvar kağıdı seçicisi (Super+W) ve şarkı kartı (Super+M) de Ryoku paketleriyle çalışır. Kapatınca inşa durur." },
           { "key": "apps.externalDisplay", "label": "Harici ekran (HDMI, dGPU)", "type": "bool", "default": true, "scope": "system" },
-          { "key": "apps.claudeVoice", "label": "Claude sesli asistan (Copilot tuşu)", "type": "bool", "default": true },
+          { "key": "apps.claudeVoice", "label": "Claude sesli asistan (Copilot tuşu)", "type": "bool", "default": true,
+            "help": "Copilot tuşu: konuş, Claude Code araçlarıyla yapsın ve sesli yanıtlasın. Yerel Whisper + Piper; oyunda tuş DLSS 5'i aç/kapar, sesli asistan Ctrl+Copilot'ta." },
+          { "key": "apps.claudeVoiceModel", "label": "Sesli asistan modeli", "type": "enum", "default": "opus",
+            "options": [ { "value": "opus", "label": "Opus (en yetenekli)" }, { "value": "sonnet", "label": "Sonnet (hızlı)" }, { "value": "haiku", "label": "Haiku (en hızlı)" } ] },
+          { "key": "apps.claudeVoiceEffort", "label": "Sesli asistan düşünme çabası", "type": "enum", "default": "medium",
+            "options": [ { "value": "low", "label": "Düşük (çabuk yanıt)" }, { "value": "medium", "label": "Orta" }, { "value": "high", "label": "Yüksek" } ] },
+          { "key": "apps.claudeVoiceRemote", "label": "Sesli oturum telefonda da açık (Remote Control)", "type": "bool", "default": true },
           { "key": "apps.lyrics", "label": "Şarkı sözleri kartı (Super+M)", "type": "bool", "default": true }
         ]},
         { "title": "Oyun ve medya", "fields": [
@@ -415,6 +321,7 @@
           { "key": "apps.games", "label": "Oyun araçları (MangoHud, gamescope)", "type": "bool", "default": true },
           { "key": "apps.minecraft", "label": "Minecraft", "type": "bool", "default": true },
           { "key": "apps.emu", "label": "Emülatörler", "type": "bool", "default": true },
+          { "key": "apps.lutris", "label": "Lutris (tek oyun kütüphanesi)", "type": "bool", "default": true },
           { "key": "apps.media", "label": "Medya oynatıcılar", "type": "bool", "default": true },
           { "key": "apps.lollypop", "label": "Lollypop", "type": "bool", "default": true },
           { "key": "apps.streamrip", "label": "streamrip", "type": "bool", "default": true },

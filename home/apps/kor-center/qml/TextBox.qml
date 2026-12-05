@@ -5,6 +5,7 @@ Rectangle {
     id: tb
     property string text: ""
     property string placeholder: ""
+    property string sent: ""
     property bool mono: false
     property alias input: field
     signal committed(string text)
@@ -31,10 +32,10 @@ Rectangle {
         selectByMouse: true
         selectionColor: Theme.alpha(Theme.accent, 0.4)
         clip: true
-        onTextEdited: tb.edited(text)
-        onAccepted: { tb.committed(text); }
-        onActiveFocusChanged: if (!activeFocus && text !== tb.text) tb.committed(text)
-        Keys.onEscapePressed: { text = tb.text; focus = false; }
+        onTextEdited: { tb.sent = ""; tb.edited(text); }
+        onAccepted: { tb.sent = text; tb.committed(text); }
+        onActiveFocusChanged: if (!activeFocus && text !== tb.text && text !== tb.sent) tb.committed(text)
+        Keys.onEscapePressed: { text = tb.text; tb.edited(text); focus = false; }
         Txt {
             anchors.verticalCenter: parent.verticalCenter
             visible: field.text.length === 0

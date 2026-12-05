@@ -1,4 +1,4 @@
-// Kor Merkezi — bar, başlatıcı, Hyprland, oturum ve Nix ayarları tek pencerede (18 Eki 2026).
+// Kor Merkezi — Hyprland, oturum, uygulama ve Nix ayarları tek pencerede (18 Eki 2026).
 // Veri: korctl (Backend.qml); görünüm: Kor tasarım sistemi (Theme.qml).
 // Tek örnek: kor-center betiği açık örneğe `ipc call center show <sayfa>` gönderir.
 //@ pragma UseQApplication
@@ -34,29 +34,29 @@ ShellRoot {
         id: win
         title: "Kor Merkezi"
         visible: true
-        implicitWidth: 1360
-        implicitHeight: 880
-        color: "transparent"
+        implicitWidth: Theme.macos ? 980 : 1360
+        implicitHeight: Theme.macos ? 680 : 880
+        color: Theme.macos ? Theme.bg : "transparent"
 
         Rectangle {
             id: frame
             anchors.fill: parent
-            color: Theme.alpha(Theme.bg, 0.94)
+            color: Theme.macos ? Theme.bg : Theme.alpha(Theme.bg, 0.94)
             focus: true
-            // Açılış: içerik %98'den büyüyerek ve solarak gelir.
+            // Açılış: içerik büyüyerek ve solarak gelir (macOS kipinde hızlı ve sade).
             opacity: 0
-            scale: 0.985
+            scale: Theme.macos ? 0.995 : 0.985
             Component.onCompleted: intro.start()
             ParallelAnimation {
                 id: intro
-                NumberAnimation { target: frame; property: "opacity"; to: 1; duration: 650; easing.type: Easing.OutCubic }
-                NumberAnimation { target: frame; property: "scale"; to: 1; duration: 750; easing.type: Easing.OutCubic }
+                NumberAnimation { target: frame; property: "opacity"; to: 1; duration: Theme.macos ? 180 : 650; easing.type: Easing.OutCubic }
+                NumberAnimation { target: frame; property: "scale"; to: 1; duration: Theme.macos ? 180 : 750; easing.type: Easing.OutCubic }
             }
             Keys.onPressed: e => {
                 if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_F) { sidebar.focusSearch(); e.accepted = true; }
-                else if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_B) { root.go("build", ""); e.accepted = true; }
+                else if (!Theme.plasma && (e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_B) { root.go("build", ""); e.accepted = true; }
                 else if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_Q) { Qt.quit(); e.accepted = true; }
-                else if (e.key === Qt.Key_Escape && diff.open) { diff.open = false; e.accepted = true; }
+                else if (!Theme.plasma && e.key === Qt.Key_Escape && diff.open) { diff.open = false; e.accepted = true; }
             }
 
             Sidebar {
@@ -103,7 +103,7 @@ ShellRoot {
                 }
                 Component { id: loadingC; Item { Column { anchors.centerIn: parent; spacing: 14; Spinner { anchors.horizontalCenter: parent.horizontalCenter; size: 28 } Txt { text: Backend.loadError || "Ayarlar yükleniyor…"; color: Theme.dim } } } }
                 Component { id: schemaC; SchemaPage { page: pageLoader.pageObj; focusKey: root.focusKey; focusNonce: root.focusNonce } }
-                Component { id: overviewC; OverviewPage { onGo: (p, k) => root.go(p, k); onOpenDiff: diff.open = true } }
+                Component { id: overviewC; OverviewPage { onGo: (p, k) => root.go(p, k); onOpenDiff: if (!Theme.plasma) diff.open = true } }
                 Component { id: buildC; BuildPage { page: pageLoader.pageObj } }
                 Component { id: keybindsC; KeybindsPage { page: pageLoader.pageObj } }
                 Component { id: rulesC; RulesPage { page: pageLoader.pageObj } }
@@ -113,7 +113,7 @@ ShellRoot {
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width - 48, 1040)
-                    visible: stage.shown !== "build" || Backend.running === null
+                    visible: !Theme.plasma && (stage.shown !== "build" || Backend.running === null)
                     onOpenBuild: root.go("build", "")
                     onOpenDiff: diff.open = true
                 }
@@ -125,7 +125,7 @@ ShellRoot {
                 z: 60
             }
 
-            DiffDrawer { id: diff; onGoBuild: root.go("build", "") }
+            DiffDrawer { id: diff; enabled: !Theme.plasma; opacity: Theme.plasma ? 0 : 1; onGoBuild: root.go("build", "") }
         }
     }
 }

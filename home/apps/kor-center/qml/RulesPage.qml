@@ -23,6 +23,15 @@ Item {
     }
     function add(r) { var l = rp.rules.slice(); l.push(r); rp.rules = l; rp.open = l.length - 1; commit.restart(); }
     function remove(i) { var l = rp.rules.slice(); l.splice(i, 1); rp.rules = l; rp.open = -1; commit.restart(); }
+    // Geri al gibi dışarıdan değişimde yerel kopya yeniden eşitlenir; bekleyen/uçuştaki düzenleme ezilmez.
+    Connections {
+        target: Backend
+        function onValuesChanged() {
+            if (commit.running || Backend.inflight["rules.custom"] || Backend.queued["rules.custom"]) return;
+            var l = (Backend.value("rules.custom") || []).slice();
+            if (JSON.stringify(l) !== JSON.stringify(rp.rules)) rp.rules = l;
+        }
+    }
     function esc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
     Flickable {
@@ -94,11 +103,11 @@ Item {
                     spacing: 6
                     bottomPadding: 12
                     Repeater {
-                        model: rp.rules
+                        model: rp.rules.length
                         Rectangle {
                             id: rc
-                            required property var modelData
                             required property int index
+                            readonly property var rule: rp.rules[rc.index] || ({})
                             readonly property bool expanded: rp.open === rc.index
                             width: parent.width
                             height: rcHead.height + (rc.expanded ? rcBody.implicitHeight + 8 : 0)
@@ -117,10 +126,10 @@ Item {
                                     Icon { text: "expand_more"; size: 18; color: Theme.dim; rotation: rc.expanded ? 0 : -90; Behavior on rotation { NumberAnimation { duration: Theme.med } } anchors.verticalCenter: parent.verticalCenter }
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        Txt { text: rc.modelData.name || ("kural " + (rc.index + 1)); strong: true }
+                                        Txt { text: rc.rule.name || ("kural " + (rc.index + 1)); strong: true }
                                         Txt {
                                             size: 11; color: Theme.dim
-                                            text: [rc.modelData["class"] ? "sınıf " + rc.modelData["class"] : "", rc.modelData.title ? "başlık " + rc.modelData.title : ""].filter(function (x) { return x; }).join(" · ") || "eşleşme yok — sınıf ya da başlık gir"
+                                            text: [rc.rule["class"] ? "sınıf " + rc.rule["class"] : "", rc.rule.title ? "başlık " + rc.rule.title : ""].filter(function (x) { return x; }).join(" · ") || "eşleşme yok — sınıf ya da başlık gir"
                                         }
                                     }
                                 }
@@ -129,10 +138,10 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 8
                                     Repeater {
-                                        model: ["float", "center", "pin", "fullscreen", "no_blur"].filter(function (k) { return rc.modelData[k]; })
+                                        model: ["float", "center", "pin", "fullscreen", "no_blur"].filter(function (k) { return rc.rule[k]; })
                                         Chip { required property string modelData; text: ({ float: "yüzer", center: "ortada", pin: "sabit", fullscreen: "tam ekran", no_blur: "bulanıksız" })[modelData]; kind: "accent" }
                                     }
-                                    Toggle { checked: rc.modelData.enabled !== false; onToggled: v => rp.change(rc.index, "enabled", v) }
+                                    Toggle { checked: rc.rule.enabled !== false; onToggled: v => rp.change(rc.index, "enabled", v) }
                                 }
                                 MouseArea { anchors.fill: parent; anchors.rightMargin: 70; cursorShape: Qt.PointingHandCursor; onClicked: rp.open = rc.expanded ? -1 : rc.index }
                             }
@@ -165,7 +174,7 @@ Item {
                                             width: parent.w
                                             spacing: 4
                                             Txt { text: fcol.modelData.l; size: 11; color: Theme.dim }
-                                            TextBox { width: parent.width; mono: fcol.modelData.k !== "name"; text: rc.modelData[fcol.modelData.k] || ""; placeholder: fcol.modelData.p; onCommitted: t => rp.change(rc.index, fcol.modelData.k, t.trim()) }
+                                            TextBox { width: parent.width; mono: fcol.modelData.k !== "name"; text: rc.rule[fcol.modelData.k] || ""; placeholder: fcol.modelData.p; onCommitted: t => rp.change(rc.index, fcol.modelData.k, t.trim()) }
                                         }
                                     }
                                 }
@@ -179,7 +188,7 @@ Item {
                                             id: tg
                                             required property var modelData
                                             spacing: 8
-                                            Toggle { checked: !!rc.modelData[tg.modelData.k]; onToggled: v => rp.change(rc.index, tg.modelData.k, v) }
+                                            Toggle { checked: !!rc.rule[tg.modelData.k]; onToggled: v => rp.change(rc.index, tg.modelData.k, v) }
                                             Txt { text: tg.modelData.l; anchors.verticalCenter: parent.verticalCenter }
                                         }
                                     }

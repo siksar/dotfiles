@@ -7,8 +7,7 @@ Column {
     signal picked(string name)
     spacing: 12
     property var items: []
-    property bool loading: true
-    function load() { wp.loading = true; Backend.call(["wallpapers"], function (r) { wp.loading = false; if (r.ok) wp.items = r.items; }); }
+    function load() { Backend.call(["wallpapers"], function (r) { if (r.ok) wp.items = r.items; }); }
     Component.onCompleted: load()
 
     Grid {

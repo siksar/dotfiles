@@ -76,9 +76,6 @@ CASES = [
     ("input.kb_variant", "intl;rm", False),
     ("input.kb_options", "grp:alt_shift_toggle,caps:escape", True),
     ("input.kb_options", "caps:escape\nx", False),
-    ("launcher.terminal", "kitty", True),
-    ("launcher.terminal", "/run/current-system/sw/bin/foot", True),
-    ("launcher.terminal", "kitty -e sh", False),
     ("term.directory", "/home/zixar/Masaüstü", True),
     ("term.directory", "/tmp/a b", False),
     ("term.directory", "/tmp/$(id)", False),
@@ -104,10 +101,6 @@ CASES = [
     ("display.vrr_ac", 0.0, True),
     ("display.vrr_ac", False, False),
     ("display.scale", 1.25, True),
-    ("bar.modules", ["clock", "workspaces"], True),
-    ("bar.modules", ["clock", "clock"], False),
-    ("bar.modules", ["clock", "yok"], False),
-    ("bar.modules", "clock", False),
     ("binds.disabled", ["SUPER + Q", "SUPER + SHIFT + E"], True),
     ("binds.disabled", ["SUPER + Q\n"], False),
     ("autostart", ["uwsm-app -- vesktop"], True),
@@ -192,9 +185,6 @@ class KorNormalize(unittest.TestCase):
         ok, v = K.validate(FIELDS["rules.custom"], [{"class": "x", "float": 1, "title": "", "bogus": 1}])
         self.assertTrue(ok, v)
         self.assertEqual(v, [{"class": "x", "float": True, "name": "kor-1", "enabled": True}])
-
-    def test_modules_dedup(self):
-        self.assertEqual(K.validate(FIELDS["bar.modules"], ["clock", "clock"]), (True, ["clock"]))
 
     def test_newline_rejected(self):
         for k in ("input.kb_variant", "display.mode", "term.directory"):

@@ -14,26 +14,23 @@ Row {
         id: part
         property int v: 0
         property int stepBy: 1
-        property int max: 24
         signal bump(int d)
         width: 52; height: 36; radius: 10
-        color: pa.containsMouse ? Theme.surface2 : Theme.sunken
+        color: hv.hovered ? Theme.surface2 : Theme.sunken
         border.width: 1; border.color: Theme.hairline
+        HoverHandler { id: hv }
+        MouseArea {
+            anchors.fill: parent
+            onWheel: w => part.bump(w.angleDelta.y > 0 ? part.stepBy : -part.stepBy)
+        }
         Txt { anchors.centerIn: parent; text: tm.pad(part.v); size: 15; strong: true; font.features: { "tnum": 1 } }
         Column {
             anchors.right: parent.right; anchors.rightMargin: 2
             anchors.verticalCenter: parent.verticalCenter
-            opacity: pa.containsMouse ? 1 : 0
+            opacity: hv.hovered ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.quick } }
             Icon { text: "keyboard_arrow_up"; size: 14; color: Theme.dim; MouseArea { anchors.fill: parent; onClicked: part.bump(part.stepBy) } }
             Icon { text: "keyboard_arrow_down"; size: 14; color: Theme.dim; MouseArea { anchors.fill: parent; onClicked: part.bump(-part.stepBy) } }
-        }
-        MouseArea {
-            id: pa
-            anchors.fill: parent
-            anchors.rightMargin: 16
-            hoverEnabled: true
-            onWheel: w => part.bump(w.angleDelta.y > 0 ? part.stepBy : -part.stepBy)
         }
     }
     Part { v: tm.hh; onBump: d => tm.emit(tm.hh + d, tm.mm) }
