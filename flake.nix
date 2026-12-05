@@ -31,36 +31,27 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # plasma-manager: ablanın macOS temalı Plasma masaüstü, HM'den bildirimsel (home/abla/).
+    plasma-manager = {
+      url = "github:nix-community/plasma-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
+
     # Proton-CachyOS. follows EKLEME: cache hash'leri kendi nixpkgs pin'ine bağlı.
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
     # CachyOS çekirdek kalıbı (xddxdd): yalnız mkCachyKernel.nix kullanılır, bizim pkgs'imizle
     # (system/kernel/linux.nix). Paketleri/attic önbelleği kullanılmıyor. follows EKLEME.
     cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel";
+    # Yalnız çekirdek (vanilla / zen) için güncel nixos-unstable (system/kernel/linux.nix).
+    # Ana nixpkgs'i toptan güncellemeden güncel 7.3.x çekirdeklerini cache.nixos.org'dan alır.
+    nixpkgs-kernel.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    # Ryoku masaüstü (system/desktop/ryoku.nix). Upstream kendi nixpkgs pin'ini önerir ama
-    # pin'in glibc'si eskiyse Hyprland/niri/quickshell sistemin mesa'sını yükleyemez
-    # (GLIBC_2.43 not found → iGPU açılmaz, compositor çöker; 9 Eki). follows ŞART.
-    ryoku = {
-      url = "github:aethctl/Ryoku-on-NixOS";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.ryokuPackagesNixpkgs.follows = "nixpkgs";
-      # hermesAgent.inputs.nixpkgs.follows = "nixpkgs" DENENDİ ve bırakıldı (21 Eki 2026):
-      # ikinci glibc 2.42 + ~3,3 GiB kopya paket gidiyor (drv closure'unda yalnız 2.44 kalıyor)
-      # AMA hermes upstream önbellek isabetini kaybeder: nix build --dry-run 28 → 1277 drv
-      # (nodejs-26 + uv2nix Python wheel'leri + ~700 npm tgz) yerel derleme çıkarıyor.
-      # Ryoku'nun kendi test ettiği pin kalır; derleme maliyetini kabul edersen satırı aç.
-    };
-
-    # niri cam efekti (kırılma/kenar ışığı/saçılma, hyprglass karşılığı): yalnız kaynak
-    # dosyaları; sistemin pkgs.niri'sine postPatch ile uygulanır (ryoku.nix). flake=false:
-    # kendi nixpkgs'i glibc/mesa uyumsuzluğu getirirdi (yukarıdaki Ryoku notu).
-    # Kullanımda: Ryoku niri katmanındaki user.kdl `liquid-glass` bloğu stok niri'de ayrışmaz.
-    # Rev sabit: 8 dosya sistemin niri'siyle birlikte derlendiği için `nix flake update`
-    # bunu sessizce ilerletip Rust derlemesini kırmasın; bilerek yükselt.
-    niri-glass = {
-      url = "github:zaroutt/Niri-glass/72ee16331994b43a9460b713b828a218a023a857";
-      flake = false;
-    };
+    # Hermes Agent (Nous Research), HM modülü: home/apps/hermes.nix. Nix desteği "Tier 2",
+    # main kırılabiliyor → rev URL'de sabit, `nix flake update` ilerletmez; bilerek yükselt.
+    # c15ebb14: 2 Kas 2026'da bu makinede derlenip çalıştığı doğrulandı.
+    # follows EKLEME: kendi flake.lock'u önbellek isabetini tutar.
+    hermes-agent.url = "github:NousResearch/hermes-agent/c15ebb143574ce8f6136b2519ca57cd684aeb3c5";
 
     # aero_eg61h: bu makinenin WMI/platform sürücüsü (yerel git deposu, flake değil).
     aero-eg61h = {
@@ -93,6 +84,8 @@
             home-manager.extraSpecialArgs = { inherit inputs; };
             home-manager.backupFileExtension = "hm-backup";
             home-manager.users.zixar = import ./home.nix;
+            # Abla: ayrı hesap, yalnız macOS temalı Plasma (system/desktop/plasma.nix).
+            home-manager.users.abla = import ./home/abla;
           }
         ];
       };

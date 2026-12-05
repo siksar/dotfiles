@@ -1,9 +1,7 @@
 # nixos-zixar
 
 Flake tabanlı NixOS: **Gigabyte AERO X16 (EG61H)**, kullanıcı `zixar`, host `nixos`.
-Masaüstü: Hyprland (UWSM, varsayılan) + [Ryoku](https://github.com/aethctl/Ryoku-on-NixOS);
-giriş SDDM + Ryoku greeter. Ryoku oturumu ayrı config katmanında koşar
-(`~/.local/share/ryoku/xdg-config`, bkz. `system/desktop/ryoku-session.sh`).
+Masaüstü: Hyprland (UWSM); giriş SDDM.
 
 ```bash
 nh os switch                                               # günlük (HM dahil; ayrı HM yolu yok)

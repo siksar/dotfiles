@@ -656,7 +656,7 @@ drawer'sız bir config kopyasıyla çizdirildi.
 | Kısayol | İş |
 |---|---|
 | SUPER+Enter / Space / E / B | ghostty / başlatıcı / nautilus / zen |
-| SUPER+Q | pencereyi kapat (Claude sesli asistanında: gizle) |
+| SUPER+Q | pencereyi kapat |
 | SUPER+F / SHIFT+F | tam ekran / maximize (bar görünür) |
 | SUPER+T / P / C | yüzdür / her alana iğnele / ortala |
 | SUPER+J / G / Tab | bölünme yönü / sekmeli grup / grupta sonraki |
@@ -672,113 +672,42 @@ drawer'sız bir config kopyasıyla çizdirildi.
 | SUPER+V / N / SHIFT+N / SHIFT+C | pano / rahatsız etme / gece ışığı / renk seçici |
 | Print / SHIFT / ALT / SUPER+Print | bölge / ekran / pencere / satty ile işaretle |
 | SUPER+SHIFT+S | bölge → pano + dosya |
-| SUPER+SHIFT+F23 (Copilot) | Claude sesli asistan aç/kapa (aşağıda) |
+| SUPER+SHIFT+F23 (Copilot) | sesli Claude (oyunda DLSS 5); +CTRL her yerde Claude (aşağıda) |
 
-### Copilot tuşu → Claude sesli asistan (4 Eki 2026)
+### Copilot tuşu → sesli Claude (claude-ses, 25 Eki 2026)
 
-macOS'taki Quick Entry pop-up'ının karşılığı. Tuş ekranın altından küçük bir hap
-getirir ve claude.ai sesli modunu kendisi başlatır (mikrofon açık gelir); Claude'un
-cevabı okumaya değerse hapın üstünde bir sohbet penceresi kendiliğinden açılır.
-İkinci basış sesli modu durdurur, ikisini birlikte aşağı indirip gizler
-(`special:claude-voice`). Kod: `home/desktop/hyprland/claude-voice/`, tuş ve
-geçişler `lua/voice.lua`, kurallar `rules.lua` "claude-voice" / "claude-voice-chat",
-servis `session.nix` `claude-voice.service`.
+4 Eki'deki claude.ai web sesli modu (Chromium + CDP hap, `claude-voice/`) söküldü; yerine
+gerçek **Claude Code ajanı**: araçlar, MCP, hafıza, alt ajanlar, Remote Control. Kod
+`home/desktop/hyprland/claude-ses.nix` + `claude-ses/` (ses.py, shell.qml, prompt.md).
 
-**Hız:** tuşa basınca süreç doğmaz. `binds.lua` doğrudan `claude_voice_toggle()`'ı
-(Lua, Hyprland'in içinde) çağırır: pencere aynı karede hareket etmeye başlar (ölçüm:
-çağrı ~10 ms, ilk hareket ≤20 ms; açılış 0,67 sn, kapanış 0,44 sn) ve soket2'ye
-`custom>>claude-voice show|hide` yayılır. Arka plandaki servis (oturumla açılır,
-Chromium gizli alanda claude.ai yüklü bekler) olayı duyup sesli modu açar/kapatır.
-Servis yokken basılırsa Lua onu başlatır, hap doğunca gösterir; servis hazır olunca
-hap görünürse sesli modu kendisi açar. Boşta ~790 MiB, işlemci %0 (açılıştan sonraki
-ilk ~1 dk claude.ai ısınırken birkaç %).
-
-| Parça | İş |
-|---|---|
-| `voice.py --daemon` | servis: Chromium'u başlatır, `session.js`'i enjekte eder, soket2 olaylarıyla sesli modu CDP üzerinden açar/kapatır (son istek kazanır), sayfanın sohbet penceresi ve genişlik haberlerini `claude_voice_chat()` / `claude_voice_width()`'e iletir |
-| `panel.css` + `panel.js` | uzantı: sayfayı tek düğmelik haba indirir (kapalı: ses simgesi 48px, bağlanırken "Cancel" 110px, açık: "Stop" 95px), pencereyi kutu rengine boyar, hap genişliğini CSS geçişi için verir ve hedef pencere genişliğini (hap + 68) `<html data-cv-width>`'e yazar, durum ışıması |
-| `session.js` + `chat.css` | sayfanın ana dünyasında: durumu okur, sohbet penceresini (about:blank popup) açıp mesajları claude.ai stilleriyle aynalar, genişleme kararını verir, genişliği servise iletir |
-| `lua/voice.lua` | `claude_voice_toggle` (tuş), `claude_voice_chat`, `claude_voice_width`, `claude_voice_close` (SUPER+Q), `claude_voice_tween`: pencere konumu, saydamlığı ve hapın genişliği kare kare, getir/götür/sabitle |
-
-- **Durum:** mesaj kutusunun yer tutucusundan (`Connecting... / Listening... /
-  Processing... / Claude is speaking...`; boşsa kullanıcı konuşuyor). Hapın kutusu
-  içe doğru ışır: dinliyor beyaz nefes, duyuyor hızlı beyaz nabız, düşünüyor dönen
-  turuncu kenar, konuşuyor turuncu nabız. Sohbet penceresinin başlığında Türkçe yazı.
-- **Sohbet penceresi:** cevabın gövdesi 280 karakteri (≈15 sn konuşma) geçerse ya da
-  kod/tablo/liste/bağlantı/görsel varsa açılır. Hapın koyu kutusuna tıklamak elle
-  aç/kapa; elle kapatılan cevap tekrar açtırmaz. Konuşurken karaoke: söylenen kelime
-  parlar (claude.ai'nin kendi `text-muted → text-primary`'si), liste o kelimeyi üst
-  üçte birde tutar; tekerlekle kaydırınca takip 6 sn durur. Sesli modda Claude kod ve
-  tabloyu genelde reddediyor ("metin sohbetine geçelim mi?"), asıl tetik uzunluk.
-- **Hap penceresi = koyu kutu.** Chromium saydam pencere ÇİZMİYOR (Wayland'de de):
-  sayfa saydam bırakılınca altında sayfanın varsayılan zemini (#121212, koyu tema) ve
-  onun altında çerçeve rengi (#403B3B) görünüyor. Eski düzende pencere sabit 180×86,
-  kutu içinde CSS ile büyüyordu; kutunun iki yanında 8–30px koyu şerit kalıyordu
-  ("siyah barlar", 4 Eki 2026). Şimdi sayfa zemini, CDP
-  `Emulation.setDefaultBackgroundColorOverride` (servisin bağlantısı açık kaldıkça
-  geçerli) ve kutu aynı renk (rgb 32,32,31); kutu pencerenin tamamı, köşeleri Hyprland
-  yuvarlar (`rounding 14`). Düğme büyüyüp küçülünce pencere de merkezi sabit kalarak
-  700 ms easeInOutCubic ile boyutlanır (116 kapalı · 178 Cancel · 163 Stop). Merkez
-  kesirli tutulur, yoksa her aç-kapada hap 1 px kayıyordu. Eskiden "Chromium
-  boyutlandırılınca ~150 ms koyu dikdörtgen çiziyor" diye boyut hiç değiştirilmiyordu:
-  koyu dikdörtgen bu varsayılan zemindi. Renkler eşitlenince 60 fps kayıtta düğme
-  merkezden en çok 1–2 px kayıyor; yalnız açılışın ilk birkaç karesinde (sayfa sesli
-  modu başlatırken meşgul) kutunun kenarı pencerenin gerisinde kalıyor. Sohbet ayrı
-  bir pencere ve boyut değiştirmez.
-- **Geçişler:** açılış ekranın altından 750 ms easeOutCubic; kapanış 420 ms easeIn,
-  iki pencere aynı mesafeyi kayar; sohbet penceresi 28px kayıp belirir. Hyprland'in
-  kendi animasyonu bu pencerelerde kapalı (`no_anim`: genel ve hızlı, yavaşlatmak bütün
-  pencereleri etkiler). Gizleme Lua'da geçiş bitince yapılır: `hl.timer` 6 ms istenince
-  ~7.5 ms tıklıyor, sabit süre bekleyen betik pencereyi yolda söndürüyordu.
-- **Servis sağlamlığı:** Chromium kendini D-Bus ile kendi scope'una taşıyor
-  (`app-org.chromium.Chromium-*.scope`): servis cgroup'uyla ölmez — servis SIGTERM'i
-  yakalayıp kapatır, açılışta bu profili kullanan artıkları (`/proc/*/cmdline`;
-  Chromium başlığı boşluklu tek dizgiye çeviriyor, `\0` ile bölme işe yaramaz)
-  öldürür. Yoksa yeni Chromium eskisine devredip çıkıyor, eski süreç ikinci bir hap
-  penceresi açıyordu. Açılışta `Default/Sessions` silinir, çıkış "Normal" işaretlenir
-  (oturum geri yükleme eski pencereleri getiriyordu). Tek örnek kilidi
-  (`/claude-voice.lock`, çıkış 75 = `RestartPreventExitStatus`) ve
-  yeniden bağlanırken tarayıcı kimliği kontrolü: iki örnek aynı sayfayı yönetmesin.
-  Oturum betiği gözlemcileri `document`'a bağlar, `<html>`'e değil — claude.ai
-  yüklenirken kök öğeyi değiştirebiliyor, durum "connecting"te donuyordu.
-  Pencereler gizli alanda doğduğu için Chromium kendini görünmez sayıp (`document.hidden`)
-  hiç kare üretmiyordu: tuşa basınca pencere geliyor ama içi boş kalıyordu.
-  Odaklamak, sabitlemeyi kaldırmak ve Hyprland `render_unfocused` düzeltmedi;
-  `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding
-  --disable-background-timer-throttling` düzeltti (boştaki işlemci yine %0).
-  CDP binding'i için `Runtime.enable` şart: yoksa `claudeVoice` yalnız bağlanılan
-  andaki belgeye kurulur; claude.ai açılışta kendini yeniden yükleyince sayfanın
-  hiçbir haberi (sohbet, genişlik) servise ulaşmıyordu.
-  Hap penceresi kapatılırsa sayfa da gider: SUPER+Q bu pencerede kapatmak yerine
-  gizler (`claude_voice_close`). Başka yolla kapanırsa servis sekmeyi 1,5 sn bekleyip
-  çıkar, systemd 1 sn sonra yeniden başlatır (eskiden 60 sn bekliyordu ve o arada
-  Copilot tuşu hiçbir şey açmıyordu); bu arada basılan tuş yeni hap doğunca açar.
-- **Neden Claude Desktop değil:** Quick Entry kodda yalnız macOS'a açık; uygulama
-  `--remote-debugging-port`'u engel listesiyle reddediyor. Yerine ayrı profilli
-  Chromium `--app` (`~/.local/share/claude-voice/chromium`, bir kez giriş), CDP portu
-  9333 yalnız 127.0.0.1. Sesli mod `Input.dispatchMouseEvent` ile açılır — URL
-  parametresi / kısayol yok, JS `.click()` sayılmıyor. `--disable-popup-blocking`:
-  sohbet penceresi kullanıcı hareketi olmadan açılabilsin.
-- **Tuzaklar:** Wayland app_id `--app` adresinden türer (`chrome-claude.ai__new-Default`,
-  `--class` yok sayılır); iki pencere aynı sınıfta, sohbet penceresi `initial_title`
-  "about:blank" ile ayrılır. claude.ai'nin "hareketi azalt" ayarı
-  (`data-reduce-motion="true"`) bütün animasyonları 0.01ms'ye eziyor ve uzantı stili
-  yenemiyor — `panel.js` yalnız bu sayfada kapatır. `innerText` hap sayfasında boş
-  (`visibility:hidden`), `textContent` kullan. Kopyada animasyonlar baştan başlıyor
-  (`message-fade-up` metni konuşma boyunca gizliyordu), yazarken satır içi dev
-  `min-height` (3420px) ve mutlak konumlu 256px yıldız listeyi uzatıyor — `chat.css` /
-  `session.js` temizler. Karaoke yalnız `class` değiştirir: gözlemci `class`'ı da dinler.
-  "Açık mı" ölçütü Stop düğmesi (`voice-audio-visualizer` sesli mod bitince de kalıyor);
-  Stop'un metni `StopStop`. Seçiciler claude.ai DOM'una bağlı — site değişirse
-  bozulacak yerler `panel.css`, `chat.css`, `session.js`, `voice.py`.
-- **Test:** `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=x.wav%noloop`
-  ile espeak-ng'nin okuduğu soru mikrofona verilip uçtan uca denendi (her deneme
-  hesapta bir sohbet açar). Servisi durdur, kopyasını bayraklarla başlat:
-  `systemd-run --user --unit=claude-voice-test --setenv=CLAUDE_VOICE_EXTRA_FLAGS="…"
-  <claude-voice> --daemon`; tuş yerine `hyprctl eval 'claude_voice_toggle()'`.
-  Pencere eşlenmeden basma: hap yoksa Lua GERÇEK servisi başlatır.
-  `--use-fake-ui-for-media-stream` KULLANMA: Chromium uyarı çubuğu 86px'lik hapı
-  kaplıyor.
+- **Tuş**: Copilot (Super+Shift+F23). Steam oyunu odaktaysa eski işi (DLSS 5 aç/kapa),
+  başka her yerde Claude. Ctrl+Copilot oyunda da Claude. Tuş tek atımlık akor, basılı
+  tutma gelmez → dokun-konuş: basınca dinler, webrtcvad sözün bittiğini (850 ms
+  sessizlik) bulur; konuşurken basmak sözü hemen gönderir, Claude konuşurken basmak
+  sözünü keser ve dinler. Yanıttan sonra 9 s söz yoksa konuşma kapanır.
+- **Zincir**: parec 16 kHz → whisper-server (large-v3-turbo q5_0, Vulkan) → kalıcı
+  `claude -p --input-format stream-json` → yanıt parça parça, cümle cümle Piper
+  (tr_TR-dfki-medium, bellekte sıcak) → pacat. Kod blokları okunmaz, kartta görünür.
+- **Ölçüm (25 Eki)**: 5 s ses STT RTX 5060'ta 0,17 s, 860M'de 0,87 s; dGPU soğuk ilk
+  istek ~6 s → sunucu tuşa basınca açılıp ısıtılır, 10 dk boşta kapanır. Fişte dGPU,
+  pilde yalnız RADV ICD'si (NVIDIA uyanmaz). Piper cümle sentezi ~0,2 s.
+- **Remote Control**: servis açılışta `control_request {subtype:"remote_control"}`
+  gönderir (Claude Desktop'un SDK yolu; 2.1.292'de denendi) → "Ses · nixos" oturumu
+  claude.ai/code ve telefonda. Uzaktan gelen turlar okunmaz, kartta + bildirimde.
+  Kartın "Uzaktan" rozeti / "telefona aktar" sesli komutu karekodu gösterir.
+- **Bilgisayarı kullanma** (`claude-ses/masaustu.py`, MCP, `--mcp-config` ile yalnız sesli
+  oturumda): `ac` (Zen'de sekme), `youtube_ara` / `youtube_oynat` (yt-dlp araması ~1,8 s),
+  `ekran` (grim, yarım ölçek JPEG), `tikla` / `imlec` / `kaydir` (hl.dsp.cursor.move +
+  wlrctl sanal işaretçi), `yaz` / `tus` (wtype), `pencereler` / `odakla`. Tarayıcının hata
+  ayıklama portu bilerek açılmadı (günlük oturumlar; claude-voice 9333 dersi).
+- **Oturum**: kimlik `~/.local/state/claude-ses/session.json`; 24 saat içinde yeniden
+  başlarsa `--resume`. "yeni sohbet" sıfırlar; "kapat", "sus" yerel komutlar.
+- **Kart**: quickshell katmanı (claude-ses-card), odak almaz; konuşma kapalıyken Claude
+  çalışıyorsa küçük hap, bitince yanıt 7 s görünür. Kor paleti sabit.
+- **Ayarlar**: Kor Merkezi → Uygulamalar (aç/kapa, model, çaba, Remote Control).
+- **CLI**: `claude-ses toggle|cancel|say METİN|send METİN|new|url|status|watch`.
+- Bilinçli sınırlar: yankı iptali yok (Claude konuşurken mikrofon kapalı, sözü kesmek
+  tuşla); Ryoku oturumunda servis/kısayol yok (HM servisleri yalnız Hyprland hedefinde).
 
 ### Doğrulama — switch + Hyprland'e giriş sonrası (canlı test bekliyor)
 
