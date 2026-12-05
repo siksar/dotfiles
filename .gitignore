@@ -11,11 +11,18 @@ secrets/
 # Claude Code oturum artığı (cron kilidi) — repoya ait değil
 .claude/scheduled_tasks.lock
 
-# Python bayt kodu ve büyük yerel arşivler
+# Python bayt kodu, test önbelleği ve büyük yerel arşivler
 __pycache__/
+**/__pycache__/
+.pytest_cache/
 /DLC.7z
 
+# iOS geri yükleme artıkları
+*.ipsw
+*.ipsw.lock
+/restore_*.log
+
 # Vim takas artığı ve yerel notlar
-.swp
+*.swp
 /result
 /ryzen-ai-350-linux-ekim-2026.md

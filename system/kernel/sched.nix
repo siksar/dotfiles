@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 
 let
   # Betiklerde tekrar eden iki parça (interpolasyonla gömülü). /nix/store değil:
@@ -77,46 +77,31 @@ let
     ${systemctl} start power-display.service || true
   '';
 
-  # scx 1.1.4 (nixpkgs pin'i 1.1.2): lavd p->scx.slice/dsq_vtime'a doğrudan yazmayı bıraktı
-  # (7.3 sched_ext bunu "deprecated" diye her attach'te ~10 satır basıyordu) ve setter'lara geçti.
-  # cargoDeps ayrıca verilmeli: overrideAttrs'teki cargoHash vendor türevine yansımıyor.
-  # Liste denetimi kapalı: 1.1.4 yeni zamanlayıcılar getirdi (eevdf, mavd, mlfq, nitosis).
-  # nixpkgs ≥ 1.1.4 olunca bu override'ı sil.
-  # BPF derleyicisi clang 22: cid-form zamanlayıcılar (eevdf, mavd, nitosis) clang < 22'yi reddediyor —
-  # arena belleğine memset adres alanı dönüşümü olmadan indiriliyor. Çekirdek de 22 ile (linux.nix).
-  scxRustscheds = pkgs.scx.rustscheds.overrideAttrs (o: rec {
-    version = "1.1.4";
-    src = pkgs.fetchFromGitHub {
-      owner = "sched-ext";
-      repo = "scx";
-      tag = "v${version}";
-      hash = "sha256-V+YokID74tDLR1urSeinsX3HePLBP9HFeo/NYMolH1A=";
-    };
-    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
-      inherit src version;
-      pname = "scx_rustscheds";
-      hash = "sha256-ZXn8wko5rthNkpu6BaVciKDYb1CXUQvfSmH3iSSjLZ0=";
-    };
-    env = o.env // { BPF_CLANG = lib.getExe pkgs.llvmPackages_22.clang; };
-    doInstallCheck = false;
-  });
-
   # SIGKILL'de game-perf active kalır, fan/affinity yazıcıları susar → canlı gamerun PID'i yoksa durdur.
+  # Yalnız gamerun'ın başlattığı kipi toplar: gamerun, start isteğinden hemen önce gamerun.d'ye kayıt
+  # yazar (dizin mtime'ı güncellenir); game-perf'in başlama anından 15 sn'den daha eski bir dizin
+  # mtime'ı kipin elle (systemctl, Kor Merkezi, aero-control) açıldığını gösterir → dokunma.
   gamePerfReap = pkgs.writeShellScript "game-perf-reap" ''
     ${systemctl} is-active --quiet game-perf.service || exit 0
 
     ${uidZixar}
     STATE="/run/user/$UID_ZIXAR/gamerun.d"
 
-    if [ -d "$STATE" ]; then
-      for F in "$STATE"/*; do
-        [ -e "$F" ] || continue
-        PID="''${F##*/}"
-        # Canlı bir gamerun varsa oyun sürüyor — dokunma.
-        if kill -0 "$PID" 2>/dev/null; then exit 0; fi
-        rm -f "$F" 2>/dev/null || true    # ölü kayıt
-      done
-    fi
+    [ -d "$STATE" ] || exit 0
+    # "Tue 2026-11-10 12:19:03 +03": hafta günü yerel dilde gelebilir, date çözemez → at.
+    TS=$(${systemctl} show -P InactiveExitTimestamp game-perf.service)
+    [ -n "$TS" ] || exit 0
+    STARTED=$(${pkgs.coreutils}/bin/date -d "''${TS#* }" +%s 2>/dev/null) || exit 0
+    TOUCHED=$(${pkgs.coreutils}/bin/stat -c %Y "$STATE") || exit 0
+    [ $((TOUCHED + 15)) -ge "$STARTED" ] || exit 0
+
+    for F in "$STATE"/*; do
+      [ -e "$F" ] || continue
+      PID="''${F##*/}"
+      # Canlı bir gamerun varsa oyun sürüyor — dokunma.
+      if kill -0 "$PID" 2>/dev/null; then exit 0; fi
+      rm -f "$F" 2>/dev/null || true    # ölü kayıt
+    done
 
     echo "game-perf sizintisi toplandi (canli gamerun yok)" >&2
     ${systemctl} stop game-perf.service || true
@@ -142,17 +127,18 @@ in
   };
   users.users.zixar.extraGroups = [ "gamemode" ];
 
-  services.scx = {
-    enable = true;
-    package = scxRustscheds;
-    scheduler = "scx_lavd";
-    extraArgs = [ "--performance" ];
-  };
+  # nixpkgs services.scx modülünü kaldırdı (services.scx-loader sürekli çalışan D-Bus daemon'ı kuruyor).
+  # Bizde scx yalnız oyun sırasında (game-perf'e bağlı) çalıştığı için birimi doğrudan tanımlıyoruz.
   systemd.services.scx = {
-    wantedBy = lib.mkForce [ ];
+    description = "SCX scheduler daemon (scx_lavd) — game-perf tetikler";
+    unitConfig.ConditionPathIsDirectory = "/sys/kernel/sched_ext";
     partOf = [ "game-perf.service" ];
-    # Upstream StartLimitBurst=2/30s iki hızlı oyun açılışında scx'i kalıcı failed'a düşürür → mkForce.
-    startLimitIntervalSec = lib.mkForce 0;
+    startLimitIntervalSec = 0;
+    serviceConfig = {
+      Type = "simple";
+      ExecStart = "${pkgs.scx.rustscheds}/bin/scx_lavd --performance";
+      Restart = "on-failure";
+    };
   };
 
   # Birincil tetikleyici gamerun (systemctl start/stop, referans sayaçlı); gamemode kancaları yedek yol.
