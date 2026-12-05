@@ -5,15 +5,15 @@
       "locked": {
         "lastModified": 1794301962,
         "narHash": "sha256-9OoxM3WJIVB/4FQO0L8+oCDuNo451wumuz0ocXwVK1k=",
-        "ref": "refs/heads/master",
+        "owner": "siksar",
+        "repo": "aero-eg61h",
         "rev": "5b2375193ff850b5c8fea55a0b80c986d060327c",
-        "revCount": 35,
-        "type": "git",
-        "url": "file:///home/zixar/aero-eg61h"
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "file:///home/zixar/aero-eg61h"
+        "owner": "siksar",
+        "repo": "aero-eg61h",
+        "type": "github"
       }
     },
     "base16": {

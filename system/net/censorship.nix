@@ -125,9 +125,9 @@ in
 
       bootstrap_resolvers = [ "1.1.1.1:53" "8.8.8.8:53" ];
 
-      require_dnssec = false;
-      require_nolog = false;
-      require_nofilter = false;
+      require_dnssec = true;
+      require_nolog = true;
+      require_nofilter = true;
 
       cache = true;
       cache_size = 4096;
@@ -136,7 +136,7 @@ in
 
       block_ipv6 = true;
 
-      log_level = 0;
+      log_level = 2;
     };
   };
 

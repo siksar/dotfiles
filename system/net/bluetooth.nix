@@ -10,7 +10,7 @@
       General = {
         Experimental = true;
         FastConnectable = true;
-        JustWorksRepairing = "always";
+        JustWorksRepairing = "confirm";
         MultiProfile = "multiple";
       };
       Policy.AutoEnable = true;

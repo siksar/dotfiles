@@ -189,5 +189,8 @@ in
         # auditd yok (security.audit kapalı) → syscall audit bağlamı hiç kurulmasın.
         "audit=0"
       ];
+
+      # Ayrıcalıksız kullanıcıların eBPF syscall'ına erişimini kapat (JIT/bilgi sızıntısı önlemi).
+      boot.kernel.sysctl."kernel.unprivileged_bpf_disabled" = 1;
     };
 }

@@ -127,7 +127,7 @@ in
   home.file = {
     ".local/share/lutris/runners/wine/GE-Proton-nix".source = pkgs.proton-ge-bin.steamcompattool;
     ".local/share/lutris/runners/wine/Proton-CachyOS-nix".source =
-      inputs.chaotic.packages.${system}.proton-cachyos;
+      inputs.chaotic.packages.${system}.proton-cachyos-bin_edge;
   };
 
   # Aktivasyon: yapılandırma + oyun senkronu. Başarısızlık aktivasyonu asla düşürmesin.

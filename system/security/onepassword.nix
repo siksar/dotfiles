@@ -18,7 +18,8 @@
       zen-beta
       .zen-beta-wrapped
       .zen-beta-wrapp
+      brave-origin
     '';
-    mode = "0755";
+    mode = "0644";
   };
 }

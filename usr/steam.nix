@@ -16,10 +16,10 @@
 
   programs.steam = {
     enable = true;
-    # Proton: proton-ge-bin varsayılan; proton-cachyos inatçı DX12 oyunları için.
+    # Proton: proton-ge-bin varsayılan; proton-cachyos-bin_edge inatçı DX12 oyunları için.
     extraCompatPackages = [
       pkgs.proton-ge-bin
-      inputs.chaotic.packages.${pkgs.stdenv.hostPlatform.system}.proton-cachyos
+      inputs.chaotic.packages.${pkgs.stdenv.hostPlatform.system}.proton-cachyos-bin_edge
     ];
     protontricks.enable = true;
     # Vulkan GPU0 = 860M: Steam'in arka plan shader derlemesi (fossilize_replay --device-index 0)

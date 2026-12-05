@@ -11,7 +11,7 @@
 let
   dlssnr = import ../lib/dlssnr.nix {
     inherit pkgs;
-    proton = inputs.chaotic.packages.${pkgs.stdenv.hostPlatform.system}.proton-cachyos;
+    proton = inputs.chaotic.packages.${pkgs.stdenv.hostPlatform.system}.proton-cachyos-bin_edge;
     steam-run = config.programs.steam.package.run;
   };
 in

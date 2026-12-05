@@ -37,7 +37,10 @@ in
     enable = true;
     settings.Resolve = {
       DNSSEC = "false";
+      # DoH dnscrypt-proxy (censorship.nix) üzerinden sağlandığı için resolved DoT kapalı.
       DNSOverTLS = "false";
+      LLMNR = "false";
+      FallbackDNS = "";
     };
   };
 
@@ -46,6 +49,8 @@ in
     "net.core.default_qdisc"          = "fq";
     "net.ipv4.tcp_congestion_control" = "bbr";
     "net.ipv4.tcp_fastopen"           = 3;
+    "net.ipv6.conf.all.accept_redirects"     = 0;
+    "net.ipv6.conf.default.accept_redirects" = 0;
   };
 
   # Boot senkronu: kablolu kapatılan WiFi NM'de kalıcı; kablosuz boot'ta eno1 olayı gelmez.

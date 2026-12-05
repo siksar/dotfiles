@@ -1,5 +1,5 @@
 {
-  "apps.backup": false,
+  "apps.backup": true,
   "apps.externalDisplay": false,
   "display.vrr_ac": 0,
   "input.accel_profile": "adaptive",

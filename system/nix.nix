@@ -13,7 +13,11 @@ in
     # önbellekleri için şart") geçersizdi: accept-flake-config=false, flake.nix'te nixConfig
     # yok, önbellekler sistem düzeyinde (aşağıda). nh os build/switch sudo ile root'ta
     # çalışır; kullanıcı olarak nix build/eval güvenilmez kullanıcıyla da çalışır.
-    trusted-users = [ "root" ];
+    trusted-users = lib.mkForce [ "root" ];
+
+    # Depo dolmadan otomatik çöp toplama eşikleri (20 GiB altında tetikle, 50 GiB'ye dek temizle).
+    min-free = 20 * 1024 * 1024 * 1024;
+    max-free = 50 * 1024 * 1024 * 1024;
 
     # Proton-CachyOS ikilileri (chaotic/nyx; usr/steam.nix, usr/dlss5.nix). Önbellek hash'leri
     # nyx'in kendi nixpkgs pin'ine bağlı, bu yüzden flake'te follows YOK. cache.nixos.org

@@ -13,7 +13,7 @@
 # menüsünde), MUX paneli 730071b'de ikisine de girdi; GTK yüzü yalnız crates.io
 # bağımlılığıyla saf paketleniyor, COSMIC yüzü ise libcosmic git bağımlılığı +
 # winit'in çalışma anında dlopen ettiği wayland/vulkan yüzünden paketlenmemişti.
-# Güncelleme akışı: ~/aero-eg61h'de commit → `nix flake update aero-eg61h`.
+# Güncelleme akışı: ~/aero-eg61h'de commit + `git push` → `nix flake update aero-eg61h`.
 _:
 
 {

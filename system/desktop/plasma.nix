@@ -112,14 +112,8 @@ in
       polkit.addRule(function(action, subject) {
         if (subject.user == "abla" && subject.active &&
             (action.id == "org.freedesktop.login1.power-off" ||
-             action.id == "org.freedesktop.login1.power-off-multiple-sessions" ||
-             action.id == "org.freedesktop.login1.power-off-ignore-inhibit" ||
              action.id == "org.freedesktop.login1.reboot" ||
-             action.id == "org.freedesktop.login1.reboot-multiple-sessions" ||
-             action.id == "org.freedesktop.login1.reboot-ignore-inhibit" ||
-             action.id == "org.freedesktop.login1.suspend" ||
-             action.id == "org.freedesktop.login1.suspend-multiple-sessions" ||
-             action.id == "org.freedesktop.login1.suspend-ignore-inhibit")) {
+             action.id == "org.freedesktop.login1.suspend")) {
           return polkit.Result.YES;
         }
       });
@@ -137,10 +131,17 @@ in
       extraPackages = with kde; [ plasma-workspace qt5compat ];
     };
 
-    # Telefon eşleştirme (KDE Connect) portları; yalnız yerel ağ.
-    networking.firewall = rec {
-      allowedTCPPortRanges = [ { from = 1714; to = 1764; } ];
-      allowedUDPPortRanges = allowedTCPPortRanges;
-    };
+    # Telefon eşleştirme (KDE Connect) portları; yalnız yerel ağ arayüzleri (eno1/wlan0).
+    networking.firewall.interfaces =
+      let
+        kdeConnect = {
+          allowedTCPPortRanges = [ { from = 1714; to = 1764; } ];
+          allowedUDPPortRanges = [ { from = 1714; to = 1764; } ];
+        };
+      in
+      {
+        eno1 = kdeConnect;
+        wlan0 = kdeConnect;
+      };
   };
 }

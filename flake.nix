@@ -53,9 +53,9 @@
     # follows EKLEME: kendi flake.lock'u önbellek isabetini tutar.
     hermes-agent.url = "github:NousResearch/hermes-agent/c15ebb143574ce8f6136b2519ca57cd684aeb3c5";
 
-    # aero_eg61h: bu makinenin WMI/platform sürücüsü (yerel git deposu, flake değil).
+    # aero_eg61h: bu makinenin WMI/platform sürücüsü (github:siksar/aero-eg61h, flake değil).
     aero-eg61h = {
-      url = "git+file:///home/zixar/aero-eg61h";
+      url = "github:siksar/aero-eg61h";
       flake = false;
     };
   };

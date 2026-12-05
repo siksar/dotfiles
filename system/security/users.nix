@@ -22,6 +22,6 @@
   users.users.abla = {
     isNormalUser = true;
     description  = "Abla";
-    extraGroups  = [ "networkmanager" "audio" "video" ];
+    extraGroups  = [ "networkmanager" ];
   };
 }

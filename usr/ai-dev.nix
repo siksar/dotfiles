@@ -46,6 +46,8 @@ in
       ANONYMIZED_TELEMETRY = "False";
       # Tüm modeller/RAG/STT/TTS uzak EVREN API'sinde; başlangıçta CUDA/dGPU yoklamasını engelle.
       CUDA_VISIBLE_DEVICES = "";
+      # Yerel ağda/tarayıcıda yetkisiz yeni hesap açılışını kapat.
+      ENABLE_SIGNUP = "False";
     };
   };
 
@@ -54,6 +56,8 @@ in
     environment = {
       N8N_DIAGNOSTICS_ENABLED = "false";
       N8N_VERSION_NOTIFICATIONS_ENABLED = "false";
+      # Yalnız localhost'ta dinle (ağa açık bırakma).
+      N8N_LISTEN_ADDRESS = "127.0.0.1";
     };
   };
 
