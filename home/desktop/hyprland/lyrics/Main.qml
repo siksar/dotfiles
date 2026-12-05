@@ -2,29 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell.Services.Mpris
-import Ryoku.PluginKit.Singletons
 
 // Lyrics servisi: çalan MPRIS oyuncusunu seçer, şarkının senkron sözlerini
-// LRCLIB'den çeker ve çalma saatini tutar. Arayüz yok; glyph ve panel aynı
-// örneği (pluginApi.mainInstance) okur.
+// LRCLIB'den çeker ve çalma saatini tutar. Arayüz yok; KorCard `service`
+// özelliğiyle bu örneği okur.
 Item {
     id: svc
-
-    property var pluginApi
-    readonly property var settings: pluginApi ? pluginApi.pluginSettings : null
-
-    // ── renk ────────────────────────────────────────────────────────────────
-    // Varsayılan turuncu; "accent" seçilirse Ryoku paletini izler.
-    readonly property string tint: settings ? (settings.tint ?? "orange") : "orange"
-    readonly property color ink: {
-        switch (svc.tint) {
-        case "amber":  return "#ffb347";
-        case "ember":  return "#ff6a2b";
-        case "accent": return Theme.accent;
-        default:       return "#ff8a3d";
-        }
-    }
-    readonly property int offsetMs: (settings ? (settings.offset ?? 0) : 0) * 100
 
     // ── oyuncu seçimi ───────────────────────────────────────────────────────
     // Kabuğun Media seçimiyle aynı mantık: çalan oyuncuya yapışık kalır, video
@@ -60,9 +43,19 @@ Item {
     Timer { interval: 1000; repeat: true; running: true; onTriggered: svc.repick() }
     Component.onCompleted: svc.repick()
 
+    // MPRIS trackArtists bazı oyuncularda JS dizisi, bazılarında (Spotify) düz dize gelir;
+    // dizeye .join çağrısı bağlamayı öldürür. İkisini de ele alır, yoksa trackArtist'e düşer.
+    function joinArtists(artists, single) {
+        if (artists && typeof artists.join === "function" && artists.length > 0)
+            return artists.join(", ");
+        if (artists && String(artists).length > 0)
+            return String(artists);
+        return single ? String(single) : "";
+    }
+
     readonly property bool playing: player !== null && player.isPlaying
     readonly property string title: player ? (player.trackTitle || "") : ""
-    readonly property string artist: player ? Theme.joinArtists(player.trackArtists, player.trackArtist) : ""
+    readonly property string artist: player ? svc.joinArtists(player.trackArtists, player.trackArtist) : ""
     readonly property string album: player ? (player.trackAlbum || "") : ""
     readonly property string artUrl: player ? (player.trackArtUrl || "") : ""
     // Uzunluk bildirmeyen oynatıcı (Zen/Firefox sekmeleri) geçersiz değer döndürür: yalnız lengthSupported iken.
@@ -102,7 +95,7 @@ Item {
     }
 
     // Saati okuyan biri yoksa (hypr-lyrics paneli kapalı) zamanlayıcılar durur; açılışta
-    // oyuncudan yeniden çapalanır. Ryoku eklentisinde bar satırı okur → varsayılan true.
+    // oyuncudan yeniden çapalanır. Varsayılan true (okuyan olmasa da çalışır).
     property bool needClock: true
     readonly property bool clockLive: svc.playing && svc.needClock
     onNeedClockChanged: if (svc.needClock && svc.player) {
@@ -110,7 +103,27 @@ Item {
         svc.reanchor(svc.player.position);
     }
 
-    onPlayingChanged: svc.reanchor(svc.estimate())
+    // estimate() burada yanlış: playing yeni değerini almıştır; duraklatmada bayat
+    // çapayı, devam ettirmede duraklama süresi eklenmiş konumu verir. Oyuncunun konumu da
+    // burada okunamaz: Quickshell durum değişince DBus'tan yeniden alana dek eski tabanı
+    // verir (ölçüm 9 Kas: gerçek 3.0 iken duraklatmada 0.1, devamda 6.9). Önce yerel
+    // hesap (eski playing değerine göre), konumu oyuncudan kısa bir beklemeden sonra oku.
+    onPlayingChanged: {
+        if (svc.playing)
+            svc.reanchor(svc.anchor);
+        else
+            svc.reanchor(svc.anchor + (Date.now() - svc.anchorMs) / 1000);
+        if (svc.player) {
+            svc.player.positionChanged();
+            settle.restart();
+        }
+    }
+    Timer {
+        id: settle
+        interval: 300
+        onTriggered: if (svc.player)
+            svc.reanchor(svc.player.position)
+    }
     onPlayerChanged: {
         svc.metaChanged();
         // Başka oyuncuya geçiş şarkı başı değil: saati onun konumundan sür.
@@ -159,7 +172,7 @@ Item {
     readonly property int index: {
         if (!svc.synced)
             return -1;
-        const t = svc.elapsed + svc.offsetMs / 1000;
+        const t = svc.elapsed;
         let found = -1;
         for (let i = 0; i < svc.lines.length; i++) {
             if (svc.lines[i].t <= t)
@@ -169,7 +182,6 @@ Item {
         }
         return found;
     }
-    readonly property string currentLine: index >= 0 ? lines[index].text : ""
 
     property var cache: ({})    // trackKey → { res, len }
     property string shownKey: ""  // ekrandaki sözlerin şarkısı
@@ -242,10 +254,13 @@ Item {
         svc.gen += 1;
         const g = svc.gen;
         const still = () => g === svc.gen && svc.trackKey() === k;
-        const done = res => {
-            const c = svc.cache;
-            c[k] = { res: res, len: len };
-            svc.cache = c;
+        // keep=false: ağ/sunucu hatası, sonuç önbelleğe yazılmaz (sonraki denemede yeniden sorulur).
+        const done = (res, keep) => {
+            if (keep !== false) {
+                const c = svc.cache;
+                c[k] = { res: res, len: len };
+                svc.cache = c;
+            }
             if (k === svc.shownKey)
                 svc.apply(res);
         };
@@ -271,9 +286,11 @@ Item {
             svc.request("https://lrclib.net/api/search?track_name=" + track + "&artist_name=" + artist, (c2, list) => {
                 if (!still())
                     return;
+                const netFail = (code !== 200 && code !== 404) || (c2 !== 200 && c2 !== 404);
                 list = (c2 === 200 && Array.isArray(list)) ? list : [];
                 const synced = list.filter(r => r.syncedLyrics && svc.lenOk(r.duration));
-                synced.sort((a, b) => Math.abs((a.duration || 0) - svc.length) - Math.abs((b.duration || 0) - svc.length));
+                if (svc.length > 0)
+                    synced.sort((a, b) => Math.abs((a.duration || 0) - svc.length) - Math.abs((b.duration || 0) - svc.length));
                 if (synced.length > 0) {
                     done(svc.parse(synced[0]));
                     return;
@@ -281,7 +298,7 @@ Item {
                 const plain = (code === 200 && body && body.plainLyrics) ? body
                             : list.find(r => r.plainLyrics);
                 done(plain ? { status: "plain", lines: [], plain: String(plain.plainLyrics).split("\n") }
-                           : { status: "none", lines: [], plain: [] });
+                           : { status: "none", lines: [], plain: [] }, !netFail);
             });
         });
     }
@@ -296,7 +313,7 @@ Item {
             done(x.status, body);
         };
         x.open("GET", url);
-        x.setRequestHeader("Lrclib-Client", "ryoku-lyrics/0.1.0");
+        x.setRequestHeader("Lrclib-Client", "hypr-lyrics/0.1.0");
         x.send();
     }
 

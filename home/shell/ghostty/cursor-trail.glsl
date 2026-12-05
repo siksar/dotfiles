@@ -1,4 +1,4 @@
-// Ryoku'daki kitty'nin cursor_trail'i: imleç iki hücreden uzağa sıçrayınca eski
+// kitty'nin cursor_trail'inin karşılığı: imleç iki hücreden uzağa sıçrayınca eski
 // yerinden yenisine incelen bir kuyruk bırakır, kuyruk ~180 ms'de imlece toplanır.
 // Ghostty imleç uniform'ları (1.2+): iCurrentCursor/iPreviousCursor = (x, y, w, h)
 // piksel, y imlecin ÜST kenarı (fragCoord gibi alttan yukarı).
@@ -26,7 +26,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float h;
     float d = segment(fragCoord, tail, head, h);
     float width = cur.w * mix(0.08, 0.45, h); // kuyrukta ince, başta imleç boyu
-    float a = smoothstep(width, width - 1.5, d) * mix(0.15, 0.8, h) * (1.0 - t);
+    float a = (1.0 - smoothstep(width - 1.5, width, d)) * mix(0.15, 0.8, h) * (1.0 - t);
     fragColor.rgb = mix(fragColor.rgb, iCurrentCursorColor.rgb, a);
     fragColor.a = max(fragColor.a, a);
 }

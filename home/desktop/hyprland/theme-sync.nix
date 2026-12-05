@@ -1,6 +1,5 @@
-# Ryoku teması → UWSM Hyprland oturumu. Duvar kağıdı iki oturumda da ryogami'den seçilir
-# (Super+W; UWSM'de ryoku-bridge.nix); bu oturum ryogami'nin çıktısını izler, paleti
-# ryoku-shell yoksa kendisi üretir. Stylix yalnız Ryoku hiç çalışmamışken yedek.
+# Rice/Kor paleti + duvar kağıdı → UWSM Hyprland oturumu: GTK, mako, awww ve
+# canlı terminal yenilemesi. Palet ve resim sabittir (rice getirmişse onun, yoksa Stylix'in).
 # Betik: theme-sync.py.
 { config, lib, pkgs, inputs, osConfig ? { }, ... }:
 
@@ -9,33 +8,25 @@ let
   inherit (config.lib.stylix) colors;
   cache = "${config.xdg.cacheHome}/hypr-theme";
 
-  # Ryoku'nun matugen çıktıları: katman özelse ryoku-session.sh'in katmanında
-  # (fish özel), değilse gerçek ~/.config'te (ghostty, tmux paylaşılan).
-  ryokuLayer = "${config.xdg.dataHome}/ryoku/xdg-config";
-
   fallback = pkgs.writeText "hypr-theme-fallback.json" (builtins.toJSON {
-    colors = lib.genAttrs
+    # Rice kendi paletini getirirse (10Hour siyahı, tenhour.nix) o kullanılır.
+    colors = if config.hypr.ricePalette != null then config.hypr.ricePalette else lib.genAttrs
       (map (n: "base0${n}") [ "0" "1" "2" "3" "4" "5" "6" "7" "8" "9" "A" "B" "C" "D" "E" "F" ])
       (n: colors.${n});
-    wallpaper = "${config.stylix.image}";
+    # Rice kendi resmini getirirse (10Hour çölü, tenhour.nix) o basılır.
+    wallpaper = "${if config.hypr.riceWallpaper != null then config.hypr.riceWallpaper else config.stylix.image}";
   });
-
-  # ryoku-shell (matugen-preview) ve matugen: Ryoku'nun kendi ryogami biriminin PATH'i
-  # (ryoku-units.nix; system/desktop/ryoku.nix'in sarılı paketleri).
-  ryokuPath = (import ./ryoku-units.nix { inherit lib osConfig; }).ryogami.environment.PATH or "";
 
   sync = pkgs.writeShellApplication {
     name = "hypr-theme-sync";
     # glib yerine şemalı gsettings (scripts.nix): yoksa gtk_retheme sessizce hiçbir şey yapmıyordu.
-    runtimeInputs = (with pkgs; [ awww ffmpeg-headless mako procps systemd ])
+    runtimeInputs = (with pkgs; [ awww mako procps systemd ])
       ++ [ (import ./scripts.nix { inherit pkgs; }).gsettings ];
     text = ''
-      export PATH="$PATH:${ryokuPath}"
       exec ${lib.getExe pkgs.python3} ${./theme-sync.py} \
         --fallback ${fallback} \
-        --fish-colors ${ryokuLayer}/fish/conf.d/ryoku-colors.fish \
         --gtk-template ${inputs.stylix}/modules/gtk/gtk.css.mustache \
-        ${lib.optionalString (config.hypr.theme == "kor") "--fixed --roles ${config.hypr.korRoles}"} "$@"
+        --roles ${config.hypr.korRoles} "$@"
     '';
   };
 
@@ -46,7 +37,7 @@ lib.mkIf enabled {
   stylix.targets = {
     hyprland.hyprpaper.enable = false; # duvar kağıdı awww'da (yumuşak geçiş)
     mako.enable = false;               # session.nix include eder
-    hyprlock.enable = false;           # session.nix $rk_* değişkenleri
+    hyprlock.enable = false;           # kilit ayarını tenhour.nix verir
     # base16-fish kabuk açılışında OSC 4 ile terminal paletini clouds-dusk'a geri boyuyordu.
     fish.enable = false;
   };
@@ -58,22 +49,9 @@ lib.mkIf enabled {
     '');
   });
 
-  # ghostty: palet Ryoku'nun matugen çıktısından; theme = stylix yalnız dosya yokken kalır.
-  programs.ghostty.settings.config-file = lib.mkAfter [ "?${config.xdg.configHome}/ghostty/ryoku-colors" ];
-
-  # fish: Ryoku'nun sözdizimi + fzf renkleri (dosya yoksa sessizce atlanır).
-  programs.fish.interactiveShellInit = ''
-    test -r ${ryokuLayer}/fish/conf.d/ryoku-colors.fish
-    and source ${ryokuLayer}/fish/conf.d/ryoku-colors.fish
-  '';
-
-  programs.tmux.extraConfig = ''
-    source-file -q ${config.xdg.configHome}/tmux/ryoku-colors.conf
-  '';
-
   home.packages = [ sync ];
 
-  # Waybar/başlatıcı/hyprlock import'ları ilk girişte de dolu olsun.
+  # GTK/mako include'ları ilk girişte de dolu olsun.
   home.activation.hyprThemeRender = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${lib.getExe sync} --render-only || true
   '';
@@ -95,33 +73,21 @@ lib.mkIf enabled {
 
     hypr-theme-sync = {
       Unit = {
-        Description = "Ryoku duvar kağıdı + paletini Hyprland oturumuna uygula";
+        Description = "Rice/Kor paleti + duvar kağıdını Hyprland oturumuna uygula";
         PartOf = [ target ];
         After = [ target "awww.service" ];
         Wants = [ "awww.service" ];
-        Before = [ "mako.service" "hypr-island.service" ];
+        Before = [ "mako.service" ];
         ConditionEnvironment = "WAYLAND_DISPLAY";
       };
       Service = {
         Type = "oneshot";
-        # Ryoku birkaç dosyayı art arda yazar: kısa bekleme olayları birleştirir.
-        ExecStartPre = "${pkgs.coreutils}/bin/sleep 0.3";
+        # Etkin kalsın: yeniden inşada ExecStart (betik/palet/resim yolu) değişince sd-switch
+        # birimi yeniden başlatır; STATE dosyası sayesinde yalnız değişen parça yenilenir.
+        RemainAfterExit = true;
         ExecStart = lib.getExe sync;
       };
       Install.WantedBy = [ target ];
     };
-  };
-
-  systemd.user.paths.hypr-theme-sync = {
-    Unit = {
-      Description = "Ryoku tema dosyalarını izle";
-      PartOf = [ target ];
-      After = [ target ];
-    };
-    Path.PathChanged = [
-      "${config.xdg.cacheHome}/ryoku/colors.json"
-      "${config.xdg.cacheHome}/ryogami/outputs.json"
-    ];
-    Install.WantedBy = [ target ];
   };
 }

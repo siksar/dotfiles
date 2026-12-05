@@ -109,49 +109,6 @@ hl.window_rule({
 })
 
 -------------------------------------------------------------------------------
--- CLAUDE SESLİ ASİSTAN — Copilot tuşu; ekranın altında hap, her alanda
--------------------------------------------------------------------------------
--- İki pencere, aynı sınıf (Chromium app_id'yi --app adresinden türetir):
---   hap    — claude.ai sayfası; pencerenin KENDİSİ koyu kutu (claude-voice/
---            panel.css), köşeleri buradaki rounding. Düğme büyüyüp küçülünce
---            lua/voice.lua pencereyi merkezi sabit kalarak boyutlandırır
---            (116 = sesli mod kapalı; Stop 163, Cancel 178). Yer: monitörün alt
---            ortası, üstü alttan 290px (voice.lua home / LIFT ile aynı). Açılışta
---            yeri Lua yeniden verir; buradaki yalnız doğduğu yer.
---   sohbet — hapın üstündeki about:blank popup (session.js); ilk başlığından
---            ayrılır, boyut değiştirmez.
--- İkisi de gizli alanda doğar (servis Chromium'u arka planda açık tutar).
--- Getirip götürmeyi, kaymayı, solmayı ve hapın genişliğini lua/voice.lua yapar
--- (Hyprland'in kendi animasyonu kapalı — genel ve hızlı). Sabitleme (pin) de
--- orada: gizli alandaki pencere sabitlenemez.
--- Chromium saydam pencere çizmiyor: pencere kutudan geniş olunca kenarlarda
--- koyu şerit kalıyordu, o yüzden pencere = kutu.
--- no_blur / no_shadow: yuvarlatılmış köşelerin dışı temiz kalsın.
-
-hl.window_rule({
-    name  = "claude-voice",
-    match = { class = "^(chrome-claude\\.ai__new-Default)$" },
-    float       = true,
-    size        = "116 86",
-    move        = "monitor_w*0.5-58 monitor_h-290",
-    rounding    = 14,
-    workspace   = "special:claude-voice silent",
-    border_size = 0,
-    no_shadow   = true,
-    no_blur     = true,
-    no_anim     = true,
-    opacity     = "1.0 override 1.0 override", -- global %70 cam hapı soldurmasın
-})
-
--- Sonra gelen kural öncekini ezer: sohbet penceresi kendi boyutunu alır.
-hl.window_rule({
-    name  = "claude-voice-chat",
-    match = { class = "^(chrome-claude\\.ai__new-Default)$", initial_title = "^(about:blank)$" },
-    size     = "480 360",
-    rounding = 14,
-})
-
--------------------------------------------------------------------------------
 -- STEAM — ana pencere döşenir, arkadaş listesi/diyaloglar yüzer
 -------------------------------------------------------------------------------
 
@@ -188,9 +145,16 @@ hl.window_rule({
     opacity   = "1.0 override 1.0 override",
     no_blur   = true,
 })
+-- Tsushima kendi ayarında "Fullscreen" (borderless, ExclusiveFullscreen=0; oyun log'u 21 Eki 2026) ama
+-- XWayland penceresi Hyprland'e tam ekran isteği iletmiyor → döşenmiş pencere olarak açılıyordu.
+hl.window_rule({
+    name       = "tsushima-fullscreen",
+    match      = { class = "^steam_app_2215430$" },
+    fullscreen = true,
+})
 
 -------------------------------------------------------------------------------
--- KATMANLAR — bildirim, Kairos adası ve başlatıcısı: bulanık cam
+-- KATMANLAR — bildirim: bulanık cam
 -------------------------------------------------------------------------------
 
 -- ignore_alpha: tamamen saydam piksellerin arkası bulanıklaştırılmaz → köşe
@@ -200,36 +164,6 @@ hl.layer_rule({
     match = { namespace = "^notifications$" },
     blur         = true,
     ignore_alpha = 0.2,
-})
-
--- Kairos adası ve başlatıcısı (kairos.nix): büyüme hareketi QML'in.
--- Katman animasyonu sabit boyutlu yüzeyi kaydırıp adayı sekerdi. Desen TAM eşleşir: "^hypr-island" başlatıcıyı
--- (hypr-island-launcher) kaçırıyordu → tam ekran yüzey popin + fade'le açılıyor,
--- hap adanın ~40 px altından yarı saydam doğuyordu (13 Eki 2026, karelerle görüldü).
-hl.layer_rule({
-    name    = "hypr-island",
-    match   = { namespace = "^hypr-island.*$" },
-    no_anim = true,
-})
--- Haplar %82 saydam (kenar çizgisi yerine cam): arkaları bulanık. ignore_alpha
--- 0.6 gölgeyi (en çok %55) ve saydam çevreyi dışarıda tutar, yalnız haplar.
-hl.layer_rule({
-    name         = "hypr-island-blur",
-    match        = { namespace = "^hypr-island.*$" },
-    blur         = true,
-    ignore_alpha = 0.6,
-})
-
--- Ryoku yüzeyleri (ryoku-bridge.nix): pano kartı (Super+V) ve duvar kağıdı seçicisi
--- (Super+W) tam ekran katmanda yarı saydam kart. Açılış/kapanış hareketi QML'in;
--- Hyprland'inki üstüne binerse kart iki kez kayar. Bulanıklık yalnız kartın arkasında
--- (ignore_alpha saydam çevreyi dışarıda tutar).
-hl.layer_rule({
-    name         = "ryoku-surfaces",
-    match        = { namespace = "^(clipboard|wallpaper-selector-parallel|ryoku-wallpaper-picker)$" },
-    no_anim      = true,
-    blur         = true,
-    ignore_alpha = 0.05,
 })
 
 -- Şarkı sözleri kartı (lyrics.nix, Super+M): süzülme hareketi QML'in; cam kartın

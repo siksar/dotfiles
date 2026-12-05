@@ -9,7 +9,6 @@
 -- eklemeleri onu ezebilsin diye.
 
 local K = require("korsettings")
-local P = require("nixpaths")
 
 local M = { K = K }
 
@@ -48,18 +47,16 @@ local function combo(mods, key)
 end
 
 function M.after()
-    -- Kenarlık: Kor temasında renkler Kor Merkezi'nden (Ryoku temasında theme-sync yönetir).
-    if P.theme == "kor" then
-        hl.config({
-            general = {
-                ["col.active_border"] = {
-                    colors = { M.rgb(K.hypr.border.active1), M.rgb(K.hypr.border.active2) },
-                    angle  = K.hypr.border.angle,
-                },
-                ["col.inactive_border"] = M.rgb(K.hypr.border.inactive),
+    -- Kenarlık: renkler Kor Merkezi'nden.
+    hl.config({
+        general = {
+            ["col.active_border"] = {
+                colors = { M.rgb(K.hypr.border.active1), M.rgb(K.hypr.border.active2) },
+                angle  = K.hypr.border.angle,
             },
-        })
-    end
+            ["col.inactive_border"] = M.rgb(K.hypr.border.inactive),
+        },
+    })
 
     -- Kapatılan kısayollar (Kor Merkezi → Kısayollar), sonra kullanıcınınkiler.
     for _, c in ipairs(K.binds.disabled or {}) do

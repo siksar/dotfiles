@@ -7,7 +7,6 @@ let
   sessionTarget = "wayland-session@hyprland.desktop.target";
 
   scripts = import ./scripts.nix { inherit pkgs; };
-  ryoku = import ./ryoku-units.nix { inherit lib osConfig; };
 
   # Kor Merkezi ayarları (lib/kor): Lua'ya korsettings modülü olarak gider.
   kor = import ../../../lib/kor { inherit pkgs; };
@@ -27,31 +26,31 @@ let
     screenshot  = lib.getExe scripts.screenshot;
     nightLight  = lib.getExe scripts.nightLight;
     dnd         = lib.getExe scripts.dnd;
-    # Ryoku'nun duvar kağıdı seçicisi (ryoku-bridge.nix daemon'u çalıştırır).
-    ryogami     = ryoku.ryogamiExec;
     # Kor Merkezi (home/apps/kor-center.nix): tek örnek, açıksa öne gelir.
     korCenter   = "${config.home.profileDirectory}/bin/kor-center";
-    # Tema (kor.nix hypr.theme): kor.after() kenarlık renklerini yalnız "kor"da yazar.
-    theme       = config.hypr.theme;
+    # Sesli Claude istemcisi (claude-ses.nix); kapalıyken çağrı boşa düşer.
+    claudeSes   = "${config.home.profileDirectory}/bin/claude-ses";
+    tenhourPower = "${config.home.profileDirectory}/bin/tenhour-power";
+    tenhourIsland = config.hypr.tenhourIsland;
   };
+  tenhour = config.hypr.rice == "10hour";
 in
 {
   imports = [
-    ./kairos.nix
     ./kor.nix
     ./session.nix
     ./theme-sync.nix
-    ./ryoku-bridge.nix
     ./lyrics.nix
+    ./claude-ses.nix
+    ./tenhour.nix
+    ./legacy-bar/bar.nix
   ];
 
   config = lib.mkIf enabled {
-    # Rice'ın barı/başlatıcısı (kairos.nix), Super+V (ryoku-bridge.nix), Super+W ve Super+M
-    # (lyrics.nix) Ryoku paketleriyle koşar (ryoku-units.nix). Ryoku kapalıyken bunlar
-    # sessizce kalkıyor, kısayollar boşa düşüyordu (21 Eki değerlendirmesi): inşa dursun.
+    # Kor rice'ının barı/başlatıcısı (Kairos) Ryoku'yla birlikte kaldırıldı; seçilirse inşa dursun.
     assertions = [{
-      assertion = ryoku.available;
-      message = "Hyprland (UWSM) rice'ı Ryoku paketlerini kullanır: Kairos barı ve başlatıcısı, pano (Super+V), duvar kağıdı seçicisi (Super+W), şarkı kartı (Super+M). desktop.ryoku.enable açık olmalı (Kor Merkezi → Uygulamalar → Ryoku).";
+      assertion = config.hypr.rice != "kor";
+      message = "Kor rice'ının barı/başlatıcısı (Kairos) Ryoku'yla birlikte 5 Kas 2026'da kaldırıldı; hypr.rice = \"10hour\" kullan.";
     }];
 
     wayland.windowManager.hyprland = {
@@ -62,11 +61,14 @@ in
       # Açık yaz: stateVersion kayması sessizce hyprlang'e çevirmesin.
       configType = "lua";
 
-      plugins = [ hyprglass ];
+      # 10Hour opak pencereli, camsız: eklenti yüklenmez (rules.lua bloğu kendini atlar).
+      plugins = lib.optional (!tenhour) hyprglass;
 
       # Stylix'in settings.config'inden SONRA: kenarlık renkleri, kullanıcı kısayolları/kuralları.
       extraConfig = ''
         require("kor").after()
+      '' + lib.optionalString tenhour ''
+        require("tenhour")
       '';
 
       # HM'in hyprland-session.target'ı KAPALI: UWSM ile birlikteyken stop'u compositor'ı indirir.
@@ -78,7 +80,12 @@ in
         look = builtins.readFile ./lua/look.lua;
         main = builtins.readFile ./lua/main.lua;
         rules = builtins.readFile ./lua/rules.lua;
-        voice = builtins.readFile ./lua/voice.lua;
+
+        # 10Hour görünümü (tenhour.nix): yalnız hypr.rice = "10hour"da, after()'dan sonra.
+        tenhour = {
+          autoLoad = false;
+          content = builtins.readFile ./lua/tenhour.lua;
+        };
 
         # Kor Merkezi köprüsü: değerler (K) + after(); diğer dosyalar require("kor") eder.
         kor = {
@@ -102,7 +109,7 @@ in
     };
 
     # Hyprland'de ghostty zemini opak: camı pencere saydamlığı (%70, look.lua) +
-    # hyprglass verir, Ryoku'nun kitty'si gibi. Stylix'in 0.85'i öbür oturumlarda kalır.
+    # hyprglass verir. Stylix'in 0.85'i öbür oturumlarda kalır.
     # İsteğe bağlı ek config runtime dizininde, yalnız bu oturumda var.
     programs.ghostty.settings.config-file = [ "?/run/user/1000/ghostty-hyprland" ];
 
@@ -122,7 +129,7 @@ in
     };
 
     # Karantina: tüm HM Wayland servisleri yalnız UWSM'in Hyprland hedefine bağlanır
-    # (graphical-session.target Ryoku oturumunda da etkin).
+    # (graphical-session.target başka oturumlarda da etkin olabilir).
     wayland.systemd.target = sessionTarget;
 
     # UWSM ortamı yalnız Hyprland'de okunur; oturuma özel env buraya, sessionVariables'a değil.
@@ -134,6 +141,14 @@ in
       export ELECTRON_OZONE_PLATFORM_HINT=auto
       # SDL_VIDEODRIVER BİLEREK YOK: eski SDL2 (<2.0.22) virgüllü listeyi tanımaz
       # ve görüntüyü hiç açamaz — Steam'in yerel Linux oyunları bundan etkilenir.
+      # Firefox/Zen VA-API (RDD) doğrudan AMD iGPU'yu (860M) kullansın; /dev/nvidia0'ı açıp dGPU RTD3'ü bozmasın.
+      export MOZ_DRM_DEVICE=/dev/dri/by-path/pci-0000:65:00.0-render
+      # Varsayılan oturumda dGPU uyanmasını kes: GLVND 10_nvidia.json'ı 50_mesa.json'dan önce yükler,
+      # Khronos Vulkan yükleyici de her vkCreateInstance'ta nvidia_icd.json'ı tarar. NixOS'ta 50_mesa.json
+      # mutlak store yolu gömdüğü için 32-bit EGL uygulamaları adına opengl-driver-32 de eklenir.
+      # Oyun/offload sarmalayıcıları (gamerun, nvidia-offload, dlssnr) bu ikisini kendi ortamında kaldırır.
+      export VK_LOADER_DRIVERS_DISABLE="*nvidia*"
+      export __EGL_VENDOR_LIBRARY_FILENAMES="/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json:/run/opengl-driver-32/share/glvnd/egl_vendor.d/50_mesa.json"
     '';
   };
 }

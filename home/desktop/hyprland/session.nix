@@ -5,9 +5,9 @@ let
   enabled = osConfig.desktop.hyprland.enable or false;
   scripts = import ./scripts.nix { inherit pkgs; };
   inherit (config.stylix) fonts;
-  # Kor Merkezi ayarları (lib/kor): boşta, bildirim, kilit, gece ışığı.
+  # Kor Merkezi ayarları (lib/kor): boşta, bildirim, gece ışığı.
   kor = (import ../../../lib/kor { inherit pkgs; }).v;
-  inherit (kor) idle notify lock sunset;
+  inherit (kor) idle notify sunset;
   # "07:00" → "7:00" (hyprsunset profili eskiden öyle yazılıydı; ikisi de geçerli).
   hm = t: lib.removePrefix "0" t;
 
@@ -16,141 +16,86 @@ let
   brightnessctl = lib.getExe pkgs.brightnessctl;
   loginctl = "${pkgs.systemd}/bin/loginctl";
 
+  # Arka plan oturumunda (ör. abla aktifken) ortak donanımı ve gizli kilidi tetiklememek için
+  # yalnız aktif oturumda çalıştırıcı sarmalayıcı.
+  activeCheck = ''
+    sid="''${XDG_SESSION_ID:-}"
+    [ -n "$sid" ] || sid=$(${loginctl} show-user "$USER" -p Display --value 2>/dev/null || true)
+    [ -n "$sid" ] && [ "$(${loginctl} show-session "$sid" -p Active --value 2>/dev/null)" = "yes" ] || exit 0
+  '';
+  ifActive = pkgs.writeShellScript "hypr-if-active" ''
+    ${activeCheck}
+    exec "$@"
+  '';
+
+  # Karartma da yalnız kendi koyduğu işaretle geri alsın: arka plan oturumuna dönerken bayat parlaklık yazmasın.
+  dimIdle = pkgs.writeShellScript "hypr-dim-idle" ''
+    mark="''${XDG_RUNTIME_DIR:-/tmp}/hypr-dim-idle"
+    case "''${1:-}" in
+      off)
+        ${activeCheck}
+        : > "$mark"
+        exec ${brightnessctl} -s set ${toString idle.dimLevel}%
+        ;;
+      on)
+        [ -e "$mark" ] || exit 0
+        rm -f "$mark"
+        ${activeCheck}
+        exec ${brightnessctl} -r
+        ;;
+    esac
+  '';
+
   # Yalnız PİLDE uyku. Ayrı betik: hypridle config'i hyprlang, `$(…)` değişken sanılır.
   suspendOnBattery = pkgs.writeShellScript "hypr-idle-suspend" ''
     [ "$(cat /sys/class/power_supply/ACAD/online 2>/dev/null)" = 0 ] || exit 0
     exec ${pkgs.systemd}/bin/systemctl suspend
   '';
+
+  # Olay tabanlı (yoklamasız) düşük pil bildirimi: upower olaylarıyla sysfs okur, her eşiği bir kez bildirir.
+  batteryNotify = pkgs.writeShellApplication {
+    name = "hypr-battery-notify";
+    runtimeInputs = with pkgs; [ upower libnotify coreutils ];
+    text = ''
+      level=0
+      check() {
+        local status cap
+        [ -r /sys/class/power_supply/BAT1/status ] || return 0
+        [ -r /sys/class/power_supply/BAT1/capacity ] || return 0
+        read -r status < /sys/class/power_supply/BAT1/status || return 0
+        read -r cap < /sys/class/power_supply/BAT1/capacity || return 0
+        if [ "$status" != "Discharging" ] || [ "$cap" -gt 22 ]; then
+          level=0
+          return 0
+        fi
+        if [ "$cap" -le 5 ] && [ "$level" -lt 3 ]; then
+          level=3
+          notify-send -a "Pil" -u critical "Kritik pil (%''${cap})" "Kısa süre içinde uykuya geçilecek" || true
+        elif [ "$cap" -le 10 ] && [ "$level" -lt 2 ]; then
+          level=2
+          notify-send -a "Pil" -u critical "Pil çok düşük (%''${cap})" "Lütfen şarj cihazını bağlayın" || true
+        elif [ "$cap" -le 20 ] && [ "$level" -lt 1 ]; then
+          level=1
+          notify-send -a "Pil" -u normal "Pil düşük (%''${cap})" "Şarj cihazını bağlayın" || true
+        fi
+      }
+      check
+      while IFS= read -r _; do
+        check
+      done < <(upower --monitor)
+    '';
+  };
 in
 lib.mkIf enabled {
   programs.hyprlock = {
     enable = true;
-    settings = {
-      # $rk_*: theme-sync.nix (Ryoku paleti + duvar kağıdı, yoksa Stylix).
-      source = [ "${config.xdg.cacheHome}/hypr-theme/hyprlock.conf" ];
-
-      general = {
-        hide_cursor = true;
-        ignore_empty_input = true;
-        immediate_render = true; # kilit ilk karede çizilsin (uyku öncesi yarış)
-      };
-      animations.enabled = true;
-
-      background = {
-        path = "$rk_wall";
-        color = "$rk_bg";
-        blur_passes = lock.blur; # Kor Merkezi → Bildirim ve kilit (3)
-        blur_size = 7;
-        inherit (lock) brightness; # 0.55
-        vibrancy = 0.17;
-      };
-
-      # Yerleşim: Kor tuvalinin kilit artboard'u (saat, Z rozeti, ad, hap parola alanı,
-      # altta medya + pil). Tuval 1280x800 çizildi; panel 2560x1600'de ölçüler ~1.6x.
-      shape = {
-        monitor = "";
-        size = "104, 104";
-        rounding = -1; # daire
-        color = "$rk_surface";
-        border_size = 3;
-        border_color = "$rk_accent";
-        position = "0, -10";
-        halign = "center";
-        valign = "center";
-      };
-
-      input-field = {
-        monitor = "";
-        size = "420, 64";
-        position = "0, -200";
-        halign = "center";
-        valign = "center";
-        outline_thickness = 3;
-        rounding = -1; # hap
-        dots_size = 0.22;
-        dots_spacing = 0.35;
-        dots_center = true;
-        fade_on_empty = false;
-        font_family = fonts.sansSerif.name;
-        placeholder_text = "<i>Parola</i>";
-        outer_color = "$rk_accent";
-        inner_color = "$rk_bg";
-        font_color = "$rk_fg";
-        fail_color = "$rk_fail";
-        check_color = "$rk_check";
-        fail_text = "<i>$FAIL · $ATTEMPTS</i>";
-      };
-
-      label = [
-        {
-          monitor = "";
-          text = "$TIME";
-          font_size = lock.clockSize; # 200
-          font_family = "${fonts.sansSerif.name} Light";
-          color = "$rk_fg";
-          position = "0, 330";
-          halign = "center";
-          valign = "center";
-        }
-        {
-          monitor = "";
-          text = "cmd[update:3600000] date +'%A, %-d %B'";
-          font_size = 26;
-          font_family = fonts.sansSerif.name;
-          color = "$rk_fg_dim";
-          position = "0, 180";
-          halign = "center";
-          valign = "center";
-        }
-        {
-          monitor = "";
-          text = "Z";
-          font_size = 40;
-          font_family = "${fonts.sansSerif.name} Medium";
-          color = "$rk_accent";
-          position = "0, -10";
-          halign = "center";
-          valign = "center";
-        }
-        {
-          monitor = "";
-          text = "$USER";
-          font_size = 20;
-          font_family = "${fonts.sansSerif.name} Medium";
-          color = "$rk_fg";
-          position = "0, -100";
-          halign = "center";
-          valign = "center";
-        }
-      ] ++ lib.optional lock.media
-        {
-          monitor = "";
-          text = "cmd[update:3000] ${lib.getExe pkgs.playerctl} metadata --format '{{artist}} · {{title}}' 2>/dev/null || true";
-          font_size = 18;
-          font_family = fonts.sansSerif.name;
-          color = "$rk_fg_dim";
-          position = "48, 40";
-          halign = "left";
-          valign = "bottom";
-        }
-      ++ lib.optional lock.battery
-        {
-          monitor = "";
-          text = "cmd[update:30000] echo \"$(cat /sys/class/power_supply/BAT*/capacity)%\"";
-          font_size = 18;
-          font_family = fonts.sansSerif.name;
-          color = "$rk_fg_dim";
-          position = "-48, 40";
-          halign = "right";
-          valign = "bottom";
-        };
-    };
+    # settings: tenhour.nix (10Hour kilit yerleşimi); Kor yerleşimi 5 Kas'ta Kairos ile kalktı.
   };
 
   # 4 dk kararma → 5 dk kilit → 5.5 dk ekran kapalı → 15 dk uyku (yalnız pilde).
   # Süreler Kor Merkezi → Güç ve gece (lib/kor idle.*); 0 = o adım yok.
-  # package = null: modül yalnız hypridle.conf'u yazar, birim aşağıda başka adla. ~/.config'teki
-  # "hypridle.service" /etc'dekini gölgeler; Ryoku oturumu kendi hypridle.service'ine bağlı.
+  # package = null: modül yalnız hypridle.conf'u yazar, birim aşağıda başka adla (hypridle.service adı
+  # /etc'teki birimle gölgelenirdi).
   services.hypridle = {
     enable = true;
     package = null;
@@ -159,31 +104,35 @@ lib.mkIf enabled {
         lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${lib.getExe config.programs.hyprlock.package}";
         before_sleep_cmd = "${loginctl} lock-session"; # kapak kapanınca da kilitli uyan
         after_sleep_cmd = dpms "on";
+        # 3 = uykuyu oturum gerçekten kilitlenene dek tut. 8 Kas 23:44: hyprlock uyku
+        # girişiyle yarıştı, yüzey kurulmadan donduruldu; pidof onu canlı sayınca
+        # sonraki uyanışlarda kilit hiç çizilmedi (9 Kas, tty'den kurtarıldı).
+        inhibit_sleep = 3;
         ignore_dbus_inhibit = false;
       };
       listener = lib.filter (l: l.timeout > 0) [
         {
           timeout = idle.dim;
-          on-timeout = "${brightnessctl} -s set ${toString idle.dimLevel}%";
-          on-resume = "${brightnessctl} -r";
+          on-timeout = "${dimIdle} off";
+          on-resume = "${dimIdle} on";
         }
         {
           timeout = idle.kbd;
-          on-timeout = "${lib.getExe scripts.kbdIdle} off";
-          on-resume = "${lib.getExe scripts.kbdIdle} on";
+          on-timeout = "${ifActive} ${lib.getExe scripts.kbdIdle} off";
+          on-resume = "${ifActive} ${lib.getExe scripts.kbdIdle} on";
         }
         {
           timeout = idle.lock;
-          on-timeout = "${loginctl} lock-session";
+          on-timeout = "${ifActive} ${loginctl} lock-session";
         }
         {
           timeout = idle.dpms;
-          on-timeout = dpms "off";
-          on-resume = dpms "on";
+          on-timeout = "${ifActive} ${dpms "off"}";
+          on-resume = "${ifActive} ${dpms "on"}";
         }
         {
           timeout = idle.suspend;
-          on-timeout = if idle.suspendBatteryOnly then "${suspendOnBattery}" else "${pkgs.systemd}/bin/systemctl suspend";
+          on-timeout = "${ifActive} ${if idle.suspendBatteryOnly then "${suspendOnBattery}" else "${pkgs.systemd}/bin/systemctl suspend"}";
         }
       ];
     };
@@ -205,8 +154,23 @@ lib.mkIf enabled {
     Install.WantedBy = [ config.wayland.systemd.target ];
   };
 
+  systemd.user.services.hypr-battery-notify = {
+    Unit = {
+      Description = "Olay tabanlı düşük pil bildirimi (yalnız Hyprland oturumu)";
+      PartOf = [ config.wayland.systemd.target ];
+      After = [ config.wayland.systemd.target ];
+      ConditionEnvironment = "WAYLAND_DISPLAY";
+    };
+    Service = {
+      ExecStart = lib.getExe batteryNotify;
+      Restart = "always";
+      RestartSec = 5;
+    };
+    Install.WantedBy = [ config.wayland.systemd.target ];
+  };
+
   # package = null BİLEREK: HM paketi D-Bus aktivasyon dosyasını profile koyar, mako
-  # Ryoku oturumunda bildirim adını kapabilirdi. Yerine yalnız Hyprland hedefli birim.
+  # başka oturumlarda da bildirim adını kapabilirdi. Yerine yalnız Hyprland hedefli birim.
   services.mako = {
     enable = true;
     package = null;
@@ -280,25 +244,7 @@ lib.mkIf enabled {
     Install.WantedBy = [ config.wayland.systemd.target ];
   };
 
-  # Claude sesli asistan: arka planda hazır Chromium; tuş soket2'ye olay yayar (lua/voice.lua).
-  systemd.user.services.claude-voice = lib.mkIf kor.apps.claudeVoice {
-    Unit = {
-      Description = "Claude sesli asistan (Copilot tuşu) — yalnız Hyprland oturumu";
-      PartOf = [ config.wayland.systemd.target ];
-      After = [ config.wayland.systemd.target ];
-      ConditionEnvironment = [ "WAYLAND_DISPLAY" "HYPRLAND_INSTANCE_SIGNATURE" ];
-    };
-    Service = {
-      ExecStart = "${lib.getExe scripts.claudeVoice} --daemon";
-      Restart = "always";
-      RestartSec = 1;
-      # 75 = başka bir örnek çalışıyor (voice.py ALONE): yeniden deneme anlamsız.
-      RestartPreventExitStatus = 75;
-    };
-    Install.WantedBy = [ config.wayland.systemd.target ];
-  };
-
-  # nm-applet autostart'ını gölgele (Hidden=true): ağ durumu Kairos adasında (KorBar), tepsi simgesi tekrar olurdu.
+  # nm-applet autostart'ını gölgele (Hidden=true): ağ durumu barda gösteriliyor, tepsi simgesi tekrar olurdu.
   xdg.configFile."autostart/nm-applet.desktop".text = ''
     [Desktop Entry]
     Type=Application
@@ -306,8 +252,33 @@ lib.mkIf enabled {
     Hidden=true
   '';
 
+  # KDE Connect autostart'ını gölgele (Hidden=true): Hyprland oturumunda gereksiz yere başlamasın.
+  xdg.configFile."autostart/org.kde.kdeconnect.daemon.desktop".text = ''
+    [Desktop Entry]
+    Type=Application
+    Name=KDE Connect
+    Hidden=true
+  '';
+
   # Polkit ajanı yoksa Hyprland'de her polkit isteği sessizce reddedilir.
   services.hyprpolkitagent.enable = true;
+
+  # zixar'a özel Stage 2 sistem servislerini (open-webui, n8n, podman sandbox; system/desktop/zixar-services.nix)
+  # yalnız bu oturum açıkken çalıştır; oturum kapanınca durdur (abla oturumunda sıfır yük).
+  systemd.user.services.zixar-system-services = {
+    Unit = {
+      Description = "zixar grafik oturumuna bağlı sistem servisleri";
+      PartOf = [ config.wayland.systemd.target ];
+      After = [ config.wayland.systemd.target ];
+    };
+    Service = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${pkgs.systemd}/bin/systemctl start --no-block zixar-session.target";
+      ExecStop = "${pkgs.systemd}/bin/systemctl stop --no-block zixar-session.target";
+    };
+    Install.WantedBy = [ config.wayland.systemd.target ];
+  };
 
   # Takvim Kor Merkezi → Pencereler → Gece ışığı; kapalıysa gün boyu nötr (Super+Shift+N yine çalışır).
   services.hyprsunset = {

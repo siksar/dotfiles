@@ -1,5 +1,5 @@
-# MODÜL DEĞİL, fonksiyon. home.packages'a girmez (Ryoku oturumuna sızmasın);
-# Lua ve Kairos adası (kairos.nix Paths.js) store yoluyla çağırır.
+# MODÜL DEĞİL, fonksiyon. home.packages'a girmez (başka oturumlara sızmasın);
+# Lua ve waybar (legacy-bar/bar.nix) store yoluyla çağırır.
 { pkgs }:
 
 let
@@ -97,12 +97,12 @@ in
 
   nightLight = pkgs.writeShellApplication {
     name = "hypr-nightlight";
-    runtimeInputs = with pkgs; [ libnotify ];
+    runtimeInputs = with pkgs; [ libnotify systemd ];
     text = ''
       hc=hyprctl   # Hyprland'in kendi ortamından (PATH) — oturum dışında anlamsız
       off() { [ "$($hc hyprsunset identity get 2>/dev/null)" = "true" ]; }
       case "''${1:-toggle}" in
-        # Kairos adası (kairos/Sys.qml) çıktıda yalnız "class":"on"'u arar.
+        # waybar custom modülü JSON çıktısını okur ("class":"on"/"off").
         status)
           if off; then
             printf '{"text":"󰖨  Gece ışığı","class":"off","tooltip":"Gece ışığı kapalı\\nTakvim: 21:00 → 4500 K, 07:00 → doğal\\nTıkla: aç"}\n'
@@ -118,13 +118,13 @@ in
             $hc hyprsunset identity >/dev/null
             notify-send -a "Gece ışığı" -e -t 1500 "󰖨  Gece ışığı kapalı"
           fi
-          touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr-island.refresh"   # Kairos adası (kairos/Sys.qml)
+          systemctl --user kill --kill-whom=main --signal=SIGRTMIN+11 waybar.service 2>/dev/null || true
           ;;
       esac
     '';
   };
 
-  # Ada paneli açıkken 3 sn'de bir koşar (kairos/Sys.qml refresh) →
+  # Sık aralıkla koşabilir →
   # forksuz (`read` yerleşik). hwmon numarası kayar → ada göre bulunur.
   fanStatus = pkgs.writeShellApplication {
     name = "hypr-fan-status";
@@ -159,18 +159,17 @@ in
     '';
   };
 
-  # Ada, değişikliği hypr-island.refresh dosyasıyla öğrenir (kairos/Sys.qml).
   dnd = pkgs.writeShellApplication {
     name = "hypr-dnd";
-    runtimeInputs = with pkgs; [ mako gnugrep ];
+    runtimeInputs = with pkgs; [ mako gnugrep systemd ];
     text = ''
       on() { makoctl mode | grep -qx do-not-disturb; }
       case "''${1:-status}" in
         toggle)
           makoctl mode -t do-not-disturb >/dev/null
-          touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr-island.refresh"   # Kairos adası (kairos/Sys.qml)
+          systemctl --user kill --kill-whom=main --signal=SIGRTMIN+8 waybar.service 2>/dev/null || true
           ;;
-        # Kairos adası (kairos/Sys.qml) çıktıda yalnız "class":"on"'u arar.
+        # waybar custom modülü JSON çıktısını okur ("class":"on"/"off").
         status)
           if on; then
             printf '{"text":"󰂛  Rahatsız etme","class":"on","tooltip":"Rahatsız etme AÇIK — bildirimler geçmişe düşüyor\\nSol tık: kapat · Sağ tık: hepsini temizle"}\n'
@@ -207,40 +206,4 @@ in
         esac
       '';
     };
-
-  # Copilot tuşu sesli asistanı (ayrıntı voice.py). CSS/JS uzantı olarak: yeniden yüklemede kalıcı.
-  claudeVoice =
-    let
-      sessionJs = builtins.replaceStrings [ "@CHAT_CSS@" ]
-        [ (builtins.toJSON (builtins.readFile ./claude-voice/chat.css)) ]
-        (builtins.readFile ./claude-voice/session.js);
-      extension = pkgs.runCommand "claude-voice-extension" { } ''
-        mkdir $out
-        cp ${pkgs.writeText "panel.css" (builtins.readFile ./claude-voice/panel.css)} $out/panel.css
-        cp ${pkgs.writeText "panel.js" (builtins.readFile ./claude-voice/panel.js)} $out/panel.js
-        cp ${pkgs.writeText "manifest.json" (builtins.toJSON {
-          manifest_version = 3;
-          name = "claude-voice panel";
-          version = "1";
-          content_scripts = [{
-            matches = [ "https://claude.ai/*" ];
-            css = [ "panel.css" ];
-            run_at = "document_start";
-          } {
-            matches = [ "https://claude.ai/*" ];
-            js = [ "panel.js" ];
-            run_at = "document_idle";
-          }];
-        })} $out/manifest.json
-      '';
-    in
-    pkgs.writers.writePython3Bin "claude-voice"
-      {
-        # websocket-client yok: CDP artık --remote-debugging-pipe (voice.py yalnız stdlib).
-        libraries = [ ];
-        flakeIgnore = [ "E501" ];
-      }
-      (builtins.replaceStrings [ "@chromium@" "@extension@" "@session_js@" ]
-        [ (pkgs.lib.getExe pkgs.chromium) "${extension}" (builtins.toJSON sessionJs) ]
-        (builtins.readFile ./claude-voice/voice.py));
 }

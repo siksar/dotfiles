@@ -20,12 +20,16 @@ local I = K.input
 -- Panel eDP-1 2560x1600@165, ölçek 1 (GNOME'un monitors.xml'iyle aynı seçim).
 -- Sabit tavan: fiş tak/çıkar tazelemeye DOKUNMAZ (4 Eki 2026, kullanıcı isteği).
 -- Gerçek tazeleme VRR'la içeriğe göre iner (misc.vrr fişe bağlı: power_sync aşağıda).
-hl.monitor({
-    output   = "eDP-1",
-    mode     = K.display.mode, -- 2560x1600@165
-    position = "0x0",
-    scale    = K.display.scale,
-})
+-- MUX dGPU modunda panel NVIDIA'nın eDP-2'si: kural eşleşmezse catch-all preferred (60 Hz) + ölçek
+-- auto (1.6) seçiyordu (28 Eki 2026). Aynı panel, iki konnektör adı.
+for _, out in ipairs({ "eDP-1", "eDP-2" }) do
+    hl.monitor({
+        output   = out,
+        mode     = K.display.mode, -- 2560x1600@165
+        position = "0x0",
+        scale    = K.display.scale,
+    })
+end
 
 -- Harici ekran (HDMI muxsuz, dGPU'da — external-display.nix): tercih edilen mod,
 -- otomatik yerleşim.

@@ -2,8 +2,7 @@
 -- Renk YOK (main.lua başındaki not): gölge = base00, Stylix paletinden.
 -- Kenarlık kapalı (border_size = 0) — kullanıcı tercihi, 3 Eki 2026.
 -- 13 Eki 2026: boşluk, köşe, saydamlık, gölge, bulanıklık ve animasyonlar
--- Ryoku Hyprland oturumundan birebir (~/.config/ryoku/user_edits/hypr/settings.lua,
--- desktop.json). Ryoku'da Hub değişirse buraya elle taşınır.
+-- Ryoku Hyprland oturumundan alındı (köken notu; Ryoku 5 Kas 2026'da kaldırıldı, değerler artık burada).
 -- 17 Eki 2026: Kor (claude.ai "Kor" tasarım sistemi + "Zixar Hyprland" tuvali) —
 -- boşluk 4/8, köşe 12, 2 px turuncu gradyan kenarlık (renk kor.nix'te). Kullanıcı tuvalde
 -- kenarlıklı tasarımı onayladı (3 Eki'deki "kenarlık yok" tercihinin yerine). Cam %86/%82
@@ -18,8 +17,7 @@ local H = K.hypr
 hl.config({
     general = {
         gaps_in          = H.gaps_in, -- Kor pencere-arasi-bosluk (4)
-        -- Üst: Kairos adası dinlenme bandını (6 + 34 px) kendisi ayırır → 8. Açılan ada
-        -- pencerelerin üstüne düşer, yerleşim oynamaz.
+        -- Üst boşluk diğer kenarlarla aynı; 10Hour rice'ı kendi üst boşluğunu tenhour.lua'da ayarlar.
         gaps_out         = { top = H.gaps_out, right = H.gaps_out, bottom = H.gaps_out, left = H.gaps_out }, -- Kor bosluk-2 (8)
         border_size      = H.border_size, -- Kor: aktif turuncu gradyan, pasif cizgi (#3a3029); renkler kor.after()
         resize_on_border = H.resize_on_border, -- kenardan/boşluktan tutup boyutlandır

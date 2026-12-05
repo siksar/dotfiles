@@ -22,9 +22,9 @@
 
       bind C-k display-popup -E "sessionX"
       bind C-p display-popup -E "sessionX ~/Projects"
-      bind C-g run-shell "open-github"
+      bind C-g run-shell -c "#{pane_current_path}" "open-github"
       bind C-j run-shell "tmux-layout"
-      bind g display-popup -E lazygit
+      bind g display-popup -E -d "#{pane_current_path}" lazygit
     '';
   };
 
@@ -32,7 +32,11 @@
 
   programs.zathura.enable = true;
 
-  programs.btop.enable = true;
+  # NVML ile RTX 5060'ı uyandırmasın: btop yalnız AMD iGPU'yu izler.
+  programs.btop = {
+    enable = true;
+    settings.shown_gpus = "amd";
+  };
   programs.lazygit.enable = true;
   programs.neovim.enable = true;
 
@@ -49,13 +53,13 @@
         [ -z "$sel" ] && exit 0
         name=$(basename "$sel" | tr . _)
 
-        if ! tmux has-session -t "$name" 2>/dev/null; then
+        if ! tmux has-session -t "=$name" 2>/dev/null; then
           tmux new-session -ds "$name" -c "$sel"
         fi
         if [ -n "''${TMUX:-}" ]; then
-          tmux switch-client -t "$name"
+          tmux switch-client -t "=$name"
         else
-          tmux attach -t "$name"
+          tmux attach -t "=$name"
         fi
       '';
     })

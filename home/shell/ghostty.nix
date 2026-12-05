@@ -1,4 +1,4 @@
-# Renk Stylix'ten / Ryoku paletinden. Yazı ve imleç Ryoku'nun kitty'sinden (13 Eki 2026):
+# Renk Stylix'ten. Yazı ve imleç kitty'nin temelinden alındı (13 Eki 2026):
 # ince çubuk imleç, imleç izi (cursor_trail → cursor-trail.glsl).
 { config, lib, ... }:
 

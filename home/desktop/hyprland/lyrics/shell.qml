@@ -1,7 +1,7 @@
-// Şarkı sözleri kartı (Super+M), UWSM Hyprland oturumu. ryoku-qs ile koşar:
+// Şarkı sözleri kartı (Super+M), UWSM Hyprland oturumu. Stok quickshell ile koşar:
 // Main.qml (MPRIS + LRCLIB) veriyi, KorCard.qml (Kor tasarımı) kartı çizer.
-// Kart ekranın üst ortasında, üst bardan 8 px aşağıda süzülür; dışarı tık ve
-// Esc kapatır. Renkler KorCard'da sabit; Ryoku temasına bağlı değil.
+// Kart ekranın üst ortasında, üst kenardan 52 px aşağıda süzülür; dışarı tık ve
+// Esc kapatır. Renkler KorCard'da sabit.
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
 pragma ComponentBehavior: Bound
 
@@ -18,7 +18,7 @@ ShellRoot {
     // Açık olduğu çıkışın adı; "" kapalı.
     property string openOn: ""
 
-    // Kartın üst kenarı (ekran px): üst bar 8 px boşluk + 36 px yükseklik, kart 8 px altında.
+    // Kartın üst kenarı (ekran px).
     readonly property int cardTop: 52
     // Gölgenin sığması için kartın çevresindeki boş pay (px).
     readonly property int shadowPad: 48
@@ -32,21 +32,8 @@ ShellRoot {
         root.openOn = mon ? mon.name : (Quickshell.screens.length ? Quickshell.screens[0].name : "");
     }
 
-    // Eklenti sözleşmesinin bu oturumda gereken kısmı (Main.qml pluginSettings okur).
-    QtObject {
-        id: api
-        readonly property var mainInstance: svc
-        readonly property var pluginSettings: ({})
-        readonly property bool panelOpen: root.openOn !== ""
-        function togglePanel() { root.toggle(); }
-        function openPanel() { if (root.openOn === "") root.toggle(); }
-        function closePanel() { root.openOn = ""; }
-        function saveSetting(key, value) {}
-    }
-
     Main {
         id: svc
-        pluginApi: api
         // Saati yalnız açık kart okur.
         needClock: root.openOn !== ""
     }

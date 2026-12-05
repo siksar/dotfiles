@@ -1,6 +1,6 @@
 # Hyprland — yalnız sistem katmanı (compositor + UWSM + hyprlock PAM + DRM seçimi); HM: home/desktop/hyprland/.
 # Greeter'da doğru girdi "Hyprland (uwsm-managed)"; düz girdide HM servisleri gelmez.
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   cfg = config.desktop.hyprland;
@@ -10,10 +10,18 @@ in
     "Hyprland — tek masaustu oturumu (UWSM, Lua config)";
 
   config = lib.mkIf cfg.enable {
-    # enableWlrPortal = false: global wlr portalı Hyprland ScreenCast isteklerini kapabiliyor.
+    # xdg.portal.wlr varsayılan kapalı kalır: global wlr portalı Hyprland ScreenCast isteklerini kapabiliyor.
     programs.hyprland = {
       enable = true;
       withUWSM = true;
+    };
+
+    # Kaldırılan eski masaüstü modülünden devralındı (5 Kas 2026): gvfs (dosya yöneticisi: MTP/ağ bağlama) ve
+    # Hyprland + GTK portal eşlemesi (dosya seçici).
+    services.gvfs.enable = true;
+    xdg.portal = {
+      extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+      config.hyprland.default = [ "hyprland" "gtk" ];
     };
 
     # hyprlock PAM servisi şart; yoksa kilit parolayı hiç kabul etmez.

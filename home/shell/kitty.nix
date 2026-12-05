@@ -1,9 +1,7 @@
-# kitty — varsayılan terminal (13 Eki 2026, ghostty'den geçildi). ~/.config/kitty Ryoku'nun
-# (ryoku.nix "shared"): kitty.conf'u materialize eder, current-theme.conf'u matugen /
-# theme-sync, current-font.conf'u Ryoku daemon'u yazar. HM programs.kitty kitty.conf'u ezerdi;
-# yalnız user.conf bizim — Ryoku dokunmaz, en son yüklenir.
+# kitty — varsayılan terminal (13 Eki 2026, ghostty'den geçildi). İkili ve kitty.conf HM'den;
+# renkler oturum katmanından gelir: rice-session.conf (hyprland/tenhour.nix), en son user.conf yüklenir.
 # Cam: zemin opak (varsayılan 1.0); saydamlık Hyprland'in %70'i + hyprglass (rules.lua).
-# Değerler Kor Merkezi → Terminal (lib/kor term.*). Ryoku temeliyle aynı olanlar yazılmaz;
+# Değerler Kor Merkezi → Terminal (lib/kor term.*). Temel değerlerle aynı olanlar yazılmaz;
 # Kor Merkezi'nde canlı denenen değerler kor-live.conf'ta (korctl yazar), en son yüklenir.
 { lib, pkgs, ... }:
 
@@ -25,22 +23,61 @@ let
   );
 in
 {
-  home.packages = lib.optional (fontPkg != null) fontPkg;
+  home.packages = [ pkgs.kitty ] ++ lib.optional (fontPkg != null) fontPkg;
+
+  # Temel yapılandırma: beam imleç, cursor_trail, 8 px kenar boşluğu, kısayollar. Renk ve
+  # yazı burada yok (aşağıdaki user.conf ve oturum katmanlarından gelir).
+  xdg.configFile."kitty/kitty.conf".text = ''
+    # Font
+    font_family      SpaceMono Nerd Font
+    font_size        11.0
+
+    # Cursor
+    cursor_shape     beam
+    cursor_trail     1
+
+    # Window
+    window_margin_width     8
+    confirm_os_window_close 0
+
+    # Copy / paste
+    map ctrl+c       copy_or_interrupt
+    map ctrl+shift+c copy_to_clipboard
+    map ctrl+shift+v paste_from_clipboard
+
+    # Scroll
+    map page_up      scroll_page_up
+    map page_down    scroll_page_down
+
+    # Zoom
+    map ctrl+plus        change_font_size all +1
+    map ctrl+equal       change_font_size all +1
+    map ctrl+kp_add      change_font_size all +1
+    map ctrl+minus       change_font_size all -1
+    map ctrl+underscore  change_font_size all -1
+    map ctrl+kp_subtract change_font_size all -1
+    map ctrl+0           change_font_size all 0
+    map ctrl+kp_0        change_font_size all 0
+
+    # user.conf HM tarafından üretilir (salt-okunur, aşağıda); el ile değişiklik
+    # kor-live.conf (korctl) ya da bu dosyaya yapılmalı. Son include olarak yüklenir.
+    # globinclude dosya yoksa sessizdir.
+    globinclude user.conf
+  '';
 
   xdg.configFile."kitty/user.conf".text = ''
-    # Ryoku temeli: beam imleç, cursor_trail, 8 px kenar boşluğu.
-    # Yazı: Ryoku daemon'unun current-font.conf'taki Lexend'i ezilir — orantılı yazı
-    # tek aralıklı ızgarada harfleri seyrek dizer. JetBrainsMono Nerd simgeleri de taşır.
+    # Yazı: kitty.conf'taki SpaceMono'yu ezer; tek aralıklı, simge taşıyan bir Nerd yazı seçilir
+    # (orantılı yazı ızgarada harfleri seyrek dizer).
     font_family           ${term.font}
     font_size             ${num term.fontSize}
     # İmleç yanıp sönmesin; kabuk entegrasyonu imleç biçimini değiştirmesin.
     cursor_blink_interval 0
     shell_integration     no-cursor
     enable_audio_bell     no
-    # Kor renkleri: yalnız UWSM Hyprland oturumunda var olan bağlantı (hyprland/kor.nix).
-    globinclude kor-session.conf
   '' + extra + ''
     # Kor Merkezi canlı katmanı (korctl); inşa edilince yukarıdakiyle aynı olur.
     globinclude kor-live.conf
+    # Rice katmanı (hyprland/tenhour.nix): yalnız 10Hour oturumunda var, her şeyi ezer.
+    globinclude rice-session.conf
   '';
 }

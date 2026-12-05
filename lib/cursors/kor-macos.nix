@@ -30,7 +30,12 @@ let
     XCUR_MAGIC = b"Xcur"
     IMAGE_TYPE = 0xFFFD0002
 
-    def tint(d):
+    # macOS'ta bunlar ters: açık dolgu, koyu kontur (el, tutma, yasak). Eşleme çevrilmezse
+    # koyu dolguyla boyanıp koyu zeminde kayboluyorlardı (25 Eki 2026, imleç sayfası
+    # dökümünde görüldü). Piksel sayımıyla karar denendi: ince I-ışın ve ? ters döndü → adla.
+    INVERTED = {"hand1", "hand2", "move", "crossed_circle", "dnd_no_drop"}
+
+    def tint(d, inv):
         ntoc = struct.unpack_from("<I", d, 12)[0]
         for i in range(ntoc):
             typ, _sub, pos = struct.unpack_from("<III", d, 16 + 12 * i)
@@ -47,6 +52,8 @@ let
                 g = d[j + 1] * 255.0 / a
                 r = d[j + 2] * 255.0 / a
                 t = (0.0722 * b + 0.7152 * g + 0.2126 * r) / 255.0
+                if inv:
+                    t = 1.0 - t
                 for k in range(3):
                     f, e = FILL_BGR[k], EDGE_BGR[k]
                     d[j + k] = int(round((f + (e - f) * t) * a / 255.0))
@@ -61,14 +68,14 @@ let
         with open(s, "rb") as fh:
             d = bytearray(fh.read())
         if d[:4] == XCUR_MAGIC:
-            tint(d)
+            tint(d, name in INVERTED)
         with open(t, "wb") as fh:
             fh.write(d)
   '';
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "kor-macos-cursors";
-  version = "2.0.1-kor1";
+  version = "2.0.1-kor2";
 
   dontUnpack = true;
   nativeBuildInputs = [ pkgs.python3 ];

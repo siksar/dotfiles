@@ -78,7 +78,7 @@ in
       package = monoFonts.${korTheme.fontMono};
       name = korTheme.fontMono;
     };
-    # Lexend: arayüz varsayılanı (fontconfig sans/serif); Ryoku kabuğu da aynısını kullanır.
+    # Lexend: arayüz varsayılanı (fontconfig sans/serif).
     sansSerif = sans;
     serif = sans;
     emoji = {
@@ -87,7 +87,6 @@ in
     };
   };
 
-  # Ryoku oturumları aynı adı kendi ayar deposundan alır (desktop.cursor.theme).
   cursor = {
     # Kor-macOS (17 Eki 2026): kullanıcı macOS imleci biçimini turuncuyla istedi.
     # macOS biçimleri (apple-cursor), dolgu #d9823f, kontur #16120f; bkz. lib/cursors/kor-macos.nix.

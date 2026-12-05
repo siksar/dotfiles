@@ -3,11 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.Pipewire
-import Ryoku.PluginKit
 
 // Kor müzik kartı (Super+M): kapak, parça bilgisi, ilerleme, oynatma tuşları,
 // senkron şarkı sözleri (Main.qml'in verisi) ve varsayılan çıkış sesi. Renkler
-// sabit Kor paleti; Ryoku temasına (colors.json, PluginKit Theme) bağlı değil.
+// sabit Kor paleti; simgeler yerel GlyphIcon.qml'den.
 // Gölge ve konum shell.qml'de; bu dosya yalnız kartın kendisi.
 Rectangle {
     id: root
@@ -18,13 +17,10 @@ Rectangle {
     readonly property real pad: 16
 
     // ── Kor paleti (sabit) ─────────────────────────────────────────────────
-    readonly property color kBg: "#16120f"
-    readonly property color kSurface: "#221c17"
     readonly property color kSurface2: "#2c241e"
     readonly property color kLine: "#3a3029"
     readonly property color kText: "#efe4d6"
     readonly property color kTextSoft: "#a8998a"
-    readonly property color kTextFaint: "#76685c"
     readonly property color kAccent: "#d9823f"
     readonly property color kAccentOn: "#16120f"
     readonly property color kRose: "#b4778d"
@@ -259,7 +255,6 @@ Rectangle {
         }
 
         Item {
-            id: lyricsBox
             Layout.fillWidth: true
             Layout.preferredHeight: 200
             visible: root.present

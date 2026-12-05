@@ -10,7 +10,6 @@
       # --keep verilmezse nh yalnız 1 nesil bırakır (Limine geri alma menüsü boşalır);
       # system/nix.nix nh-clean.timer politikasıyla (keep 3 / 4 gün) uyumlu.
       ngc = "nh clean all --keep 3 --keep-since 4d";
-      nsh = "nix shell nixpkgs#";
       nfu = "nix flake update";
 
       ls = "eza --icons";
@@ -43,6 +42,15 @@
     '';
 
     functions = {
+      # nsh ripgrep fd → nix shell nixpkgs#ripgrep nixpkgs#fd (kısaltma `nixpkgs# paket` üretiyordu).
+      nsh = ''
+        set -l pk
+        for p in $argv
+          set -a pk nixpkgs#$p
+        end
+        nix shell $pk
+      '';
+
       # `y` (yazi: çıkınca son dizine cd) burada YAZILMIYOR — HM'in yazi modülü
       # onu kendisi tanımlıyor (shellWrapperName = "y", stateVersion 26.05).
       # functions.<ad> `lines` tipinde olduğundan elle yazılan ikinci gövde HATA
@@ -70,5 +78,5 @@
   programs.zoxide.enable = true;
   programs.fzf.enable = true;
 
-  home.packages = with pkgs; [ eza fd ripgrep bat duf ];
+  home.packages = with pkgs; [ eza fd ripgrep bat duf yt-dlp ];
 }

@@ -23,10 +23,9 @@ end
 
 local function app(cmd) return hl.dsp.exec_cmd("uwsm-app -- " .. cmd) end
 local function run(cmd) return hl.dsp.exec_cmd(cmd) end
--- Başlatıcı Kairos adasının içinde hazır bekler (kairos.nix), süreç doğmaz; global
--- kısayolla açılır. Kipler: apps | power.
+-- Başlatıcı ve güç menüsü rofi'dir (tenhour.nix); kipler: apps | power.
 local function launcher(mode)
-    return hl.dsp.global("hypr-island:" .. (mode == "apps" and "launcher" or mode))
+    return hl.dsp.exec_cmd(mode == "apps" and "rofi -show drun -run-command 'uwsm-app -- {cmd}'" or P.tenhourPower)
 end
 
 -------------------------------------------------------------------------------
@@ -34,7 +33,7 @@ end
 -------------------------------------------------------------------------------
 
 bind(mod .. " + Return", app("kitty --directory " .. K.term.directory), "Terminal (kitty)")
-bind(mod .. " + space", launcher("apps"), "Başlatıcı")           -- ada başlatıcıya dönüşür
+bind(mod .. " + space", launcher("apps"), "Başlatıcı")           -- rofi drun
 bind(mod .. " + E", app(P.files), "Dosyalar")               -- nautilus
 bind(mod .. " + B", app("zen-beta"), "Tarayıcı (Zen)")
 -- Kor Merkezi: bar, başlatıcı, Hyprland ve Nix ayarları + inşa et/test et (home/apps/kor-center).
@@ -43,13 +42,24 @@ bind(mod .. " + comma", app(P.korCenter), "Kor Merkezi")
 -- Seviye tuzağı COSMIC'tekiyle aynı yönde çözülür: Hyprland bind'leri modifier'sız
 -- bir xkb durumundan çözer (KeybindManager.cpp m_xkbTranslationState) → Level 1
 -- = "F23". "XF86Assistant" yazılırsa tuş sessizce hiçbir şey yapmaz.
--- Tuş oyundaki DLSS 5'i (OptiScaler fork'u, NR) aç/kapa yapar: Steam oyun penceresine End gönderir
--- (OptiScaler.ini [DlssNr] ToggleKey=0x23). Klavyede Insert/End yok; OptiScaler'ın menüsü (Insert)
--- 18 Eki 2026 Tsushima'da açıldığı anda oyunu kilitledi (GPU %0, log menü satırında kesik) → menü
--- kısayolu INI'de kapalı (ShortcutKey=-1), ayarlar mfgctl opti set ile.
--- Claude sesli asistanı (lua/voice.lua, claude_voice_toggle) bu tuştan kaldırıldı, kısayolsuz.
-bind(mod .. " + SHIFT + F23", hl.dsp.send_shortcut({ mods = "", key = "End", window = "class:^(steam_app_.*)$" }),
-    "Oyunda DLSS 5 aç/kapa (Copilot tuşu)")
+-- Tuş bağlama duyarlı (25 Eki 2026):
+--   Steam oyunu odakta → oyundaki DLSS 5'i (OptiScaler fork'u, NR) aç/kapa: oyun penceresine End
+--     gönderir (OptiScaler.ini [DlssNr] ToggleKey=0x23). Klavyede Insert/End yok; OptiScaler'ın
+--     menüsü (Insert) 18 Eki 2026 Tsushima'da açıldığı anda oyunu kilitledi (GPU %0, log menü
+--     satırında kesik) → menü kısayolu INI'de kapalı (ShortcutKey=-1), ayarlar mfgctl opti set ile.
+--   başka her yerde → Claude sesli asistan (claude-ses.nix): konuşmayı aç / sözü kes / kapat.
+-- Ctrl+Copilot oyunda da Claude'u açar. Tuş tek atımlık akor (basılı tutma gelmez): dinleme
+-- sonunu VAD bulur, ikinci basış sözü bitirir ya da Claude'un sözünü keser.
+local function claude_ses(arg) hl.exec_cmd(P.claudeSes .. " " .. (arg or "toggle")) end
+bind(mod .. " + SHIFT + F23", function()
+    local w = hl.get_active_window()
+    if w and w.class and w.class:match("^steam_app_") then
+        hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = "End", window = "class:^(steam_app_.*)$" }))
+    else
+        claude_ses()
+    end
+end, "Claude sesli asistan (Copilot tuşu; oyunda DLSS 5 aç/kapa)")
+bind(mod .. " + SHIFT + CTRL + F23", function() claude_ses() end, "Claude sesli asistan (oyunda da)")
 
 -------------------------------------------------------------------------------
 -- OTURUM
@@ -57,31 +67,26 @@ bind(mod .. " + SHIFT + F23", hl.dsp.send_shortcut({ mods = "", key = "End", win
 
 bind(mod .. " + L", run("loginctl lock-session"), "Ekranı kilitle") -- → hypridle → hyprlock
 bind(mod .. " + Escape", launcher("power"), "Güç menüsü")
--- Pano: Ryoku'nun yüzeyi (ryoku-clip, ryoku-bridge.nix); global kısayol, süreç doğmaz.
-bind(mod .. " + V", hl.dsp.global("ryoku-clip:toggle"), "Pano geçmişi")
 -- Şarkı sözleri: lyrics yüzeyi (hypr-lyrics, lyrics.nix); çalan şarkı + senkron sözler.
-bind(mod .. " + M", hl.dsp.global("hypr-lyrics:toggle"), "Şarkı sözleri kartı")
--- Duvar kağıdı: Ryoku'nun seçicisi (ryogami); palet theme-sync'le her yere yayılır.
-bind(mod .. " + W", run(P.ryogami .. " wallpaper ui"), "Duvar kağıdı seçici")
-bind(mod .. " + SHIFT + W", run(P.ryogami .. " wallpaper random"), "Rastgele duvar kağıdı")
+if K.apps.lyrics then
+    bind(mod .. " + M", hl.dsp.global("hypr-lyrics:toggle"), "Şarkı sözleri kartı")
+end
 bind(mod .. " + N", run(P.dnd .. " toggle"), "Rahatsız etme")
 bind(mod .. " + SHIFT + N", run(P.nightLight), "Gece ışığı")
 bind(mod .. " + SHIFT + C", run(P.colorPicker), "Renk seçici")           -- hyprpicker → pano
 
 -- DLSS 5 (usr/dlss5.nix, oyun GR_DLSS5=1 gamerun ile açıkken): canlı aç/kapa ve ayar penceresi
 -- (stil, yoğunluk, keskinlik, optical flow kalitesi). Ayar bir sonraki karede işler.
-bind(mod .. " + F9", run("/run/current-system/sw/bin/dlss5-toggle"), "DLSS 5 aç/kapa")
-bind(mod .. " + SHIFT + F9", app("/run/current-system/sw/bin/dlssnr-gui"), "DLSS 5 ayarları")
+if K.apps.dlss5 then
+    bind(mod .. " + F9", run("/run/current-system/sw/bin/dlss5-toggle"), "DLSS 5 aç/kapa")
+    bind(mod .. " + SHIFT + F9", app("/run/current-system/sw/bin/dlssnr-gui"), "DLSS 5 ayarları")
+end
 
 -------------------------------------------------------------------------------
 -- PENCERE
 -------------------------------------------------------------------------------
 
--- Claude sesli asistanının penceresi odaktaysa kapatmaz, gizler (lua/voice.lua):
--- kapatılan pencereyle arka planda hazır bekleyen sayfa da gider.
-bind(mod .. " + Q", function()
-    if not claude_voice_close() then hl.dispatch(hl.dsp.window.close()) end
-end, "Pencereyi kapat")
+bind(mod .. " + Q", hl.dsp.window.close(), "Pencereyi kapat")
 bind(mod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }), "Tam ekran")
 bind(mod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized" }), "Büyüt (bar görünür)")  -- bar görünür kalır
 bind(mod .. " + T", hl.dsp.window.float({ action = "toggle" }), "Yüzdür / döşe")
@@ -147,7 +152,7 @@ bind(mod .. " + ALT + space", function()
 end, "Düzen: dwindle ↔ kaydırmalı")
 
 -- Odak kipi: boşluk/kenarlık/bulanıklık/animasyon kapalı — ekran paylaşımı,
--- sunum ya da düşük güçte ağır iş için. İkinci basış look.lua'ya döner.
+-- sunum ya da düşük güçte ağır iş için. İkinci basış config'i yeniden yükler.
 local focusMode = false
 bind(mod .. " + F1", function()
     focusMode = not focusMode
@@ -158,14 +163,8 @@ bind(mod .. " + F1", function()
             animations = { enabled = false },
         })
     else
-        -- Kor Merkezi değerlerine dön (eskiden sabit 5/10 yazıyordu, look.lua 4/8 iken).
-        local H = K.hypr
-        hl.config({
-            general    = { gaps_in = H.gaps_in, gaps_out = { top = H.gaps_out,
-                                                   right = H.gaps_out, bottom = H.gaps_out, left = H.gaps_out } },
-            decoration = { rounding = H.rounding, blur = { enabled = H.blur.enabled }, shadow = { enabled = H.shadow.enabled } },
-            animations = { enabled = H.anim.enabled },
-        })
+        -- Etkin rice (tenhour.lua dahil) değerleri yalnız yeniden yüklemeyle döner.
+        hl.exec_cmd("hyprctl reload")
     end
     hl.exec_cmd(P.notify .. " -a Hyprland -e -t 1200 '" ..
         (focusMode and "󰈈  Odak kipi açık" or "󰈉  Odak kipi kapalı") .. "'")

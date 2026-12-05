@@ -2,8 +2,8 @@
 { ... }:
 
 {
-  # Stylix hedefi ANSI adlarını sabit hex'le eziyordu: Ryoku paleti terminale gelse de istem
-  # clouds-dusk kalıyordu. Kapalıyken adlar terminal paletinden (ghostty/kitty, Ryoku'dan).
+  # Stylix hedefi ANSI adlarını sabit hex'le eziyordu: terminal paleti (kitty rice/Kor katmanı)
+  # değişse de istem clouds-dusk kalıyordu. Kapalıyken adlar terminal paletinden gelir.
   stylix.targets.starship.enable = false;
 
   programs.starship = {
