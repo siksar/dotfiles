@@ -134,23 +134,60 @@ in
   # Günlük 7.3.x / CachyOS final sinyali (yalnız bildirir; çekirdek drv'sine dokunmaz).
   imports = [ ./linux-update-check.nix ];
 
+  # Çekirdek seçimi. "zixar": aşağıdaki kendi 7.3'ümüz (znver5, AutoFDO, azaltmasız; yerel derleme).
+  # "vanilla": nixpkgs'in linux_7_3'ü (inputs.nixpkgs-kernel, cache.nixos.org; derleme yok): genel
+  # x86-64, GCC, NixOS varsayılan config'i. Seçenek açıp kapamak gerekirse buradan override edilir.
+  # 1 Kas 2026: 7.3'te RTD3 "Not supported" kendi çekirdeğimize mi özgü, A/B için eklendi.
+  options.zixar.kernel.variant = lib.mkOption {
+    # "lts": ana nixpkgs'in linux_6_18'i (önbellekli; linux_7_2 nixpkgs'ten kaldırıldı).
+    # "zen" / "xanmod": nixpkgs linux_zen / linux_xanmod_latest (7.3.4, önbellekli, derleme yok).
+    # 1 Kas 2026: 7.3.0'da dGPU RTD3 "Not supported" (vanilla 7.3 dahil); 7.2.x'te "Enabled (fine-grained)".
+    # 7.3.4'e geçince /proc/driver/nvidia/gpus/*/power ile RTD3'ü yeniden ölç.
+    type = lib.types.enum [ "zixar" "vanilla" "lts" "zen" "xanmod" ];
+    default = "zixar";
+    description = "Kullanılacak çekirdek (system/kernel/linux.nix).";
+  };
+
   options.zixar.kernel.mitigations.enable = lib.mkEnableOption ''
     derleme zamanı CPU güvenlik azaltmaları (CPU_MITIGATIONS=y) — yalnız A/B ölçümü için;
     açmak çekirdeği yeniden derletir'';
 
-  config = {
-    boot.kernelPackages = pkgs.linuxPackagesFor kernel;
+  config =
+    let
+      # allowUnfree: dış modüller (nvidia) bu çekirdeğin stdenv'iyle değerlendirilir; config drv'yi değiştirmez.
+      # 19 Kas 2026: ana nixpkgs d4f25a3'teki 7.3.4-zen1'de kernel/workqueue.c:3332 merge hatası var
+      # (`if (worker->task)` dışında kalan ikinci `worker->task->se.sum_exec_runtime` erişimi → ilk
+      # bh_worker / xhci_pci kesmesinde process_one_work+0xb5 NULL dereference panic). 7.3.4-zen2'de
+      # düzeltildi; nixpkgs-kernel üzerinden önbellekten alınır. Ana nixpkgs >= 7.3.4-zen2 olunca
+      # pkgs.linux_zen'e dönülebilir.
+      nixpkgsKernel = import inputs.nixpkgs-kernel {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        config.allowUnfree = true;
+      };
+    in
+    {
+      # Dış modüller (nvidia-open) çekirdeğin kendi stdenv'iyle derlenir; kullanıcı alanı bizim pkgs'imizden.
+      boot.kernelPackages = pkgs.linuxPackagesFor (
+        if config.zixar.kernel.variant == "zen" then nixpkgsKernel.linux_zen
+        else if config.zixar.kernel.variant == "xanmod" then pkgs.linux_xanmod_latest
+        else if config.zixar.kernel.variant == "lts" then pkgs.linux_6_18
+        else if config.zixar.kernel.variant == "vanilla" then nixpkgsKernel.linux_7_3
+        else kernel
+      );
 
-    # Toplama evresinde vmlinux (dev çıktısı) GC'ye gitmesin: kernel-afdo.sh profili boot edilen
-    # çekirdeğin vmlinux'undan üretir. Profil depoya girince sabitleme kalkar.
-    system.extraDependencies = lib.optional (!hasAfdoProfile) kernel.dev;
+      # Toplama evresinde vmlinux (dev çıktısı) GC'ye gitmesin: kernel-afdo.sh profili boot edilen
+      # çekirdeğin vmlinux'undan üretir. Profil depoya girince sabitleme kalkar.
+      system.extraDependencies = lib.optional (!hasAfdoProfile && config.zixar.kernel.variant == "zixar") kernel.dev;
 
-    boot.kernelParams = [
-      # Bus-lock #DB tuzağı: split_lock_mitigate=0 zaten gecikme cezası vermiyor ama her kilitli
-      # bölünmüş erişim yine trap. Eski oyunlar (Proton) bunu sık yapar.
-      "split_lock_detect=off"
-      # auditd yok (security.audit kapalı) → syscall audit bağlamı hiç kurulmasın.
-      "audit=0"
-    ];
-  };
+      boot.kernelParams = [
+        # PREEMPT_DYNAMIC açık (zen ve zixar): lazy preemption derleme/arka plan yükünde throughput'u
+        # korurken masaüstü/oyun gecikmesini full preempt'e yakın tutar.
+        "preempt=lazy"
+        # Bus-lock #DB tuzağı: split_lock_mitigate=0 zaten gecikme cezası vermiyor ama her kilitli
+        # bölünmüş erişim yine trap. Eski oyunlar (Proton) bunu sık yapar.
+        "split_lock_detect=off"
+        # auditd yok (security.audit kapalı) → syscall audit bağlamı hiç kurulmasın.
+        "audit=0"
+      ];
+    };
 }

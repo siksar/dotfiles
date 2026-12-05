@@ -81,7 +81,7 @@ fi
 # doctor: şema varsayılanları katı kuraldan geçiyor mu, settings.json'da reddedilen ya da
 # şemada olmayan anahtar var mı. KOR_DRY=1 + geçici state/config: canlı katmana dokunmaz.
 # tests/: korctl check/normalize/to_lua/lua_str, lib/kor ↔ korctl eşliği (nix-instantiate),
-# clipd soket + budama. Hepsi < 1 sn; ağ ya da derleme yok.
+# Hepsi < 1 sn; ağ ya da derleme yok.
 head_ "Kor Merkezi (korctl doctor + tests/)"
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -126,7 +126,6 @@ printf '  %-12s %s\n' \
   "nixpkgs"   "$(command -v jq >/dev/null 2>&1 \
                  && nix flake metadata --json 2>/dev/null | jq -r '.locks.root as $r | .locks.nodes[.locks.nodes[$r].inputs.nixpkgs].locked.rev' | cut -c1-12 \
                  || echo '(jq yok — bilgi satırı atlandı)')" \
-  "cosmic-comp" "$(nix eval --raw .#nixosConfigurations.nixos.pkgs.cosmic-comp.version 2>/dev/null || echo '?')" \
   "kernel"    "$(uname -r)" \
   "sistem"    "$(basename "${sys_drv:-?}")" \
   "hm"        "$(basename "${hm_drv:-?}")"

@@ -11,21 +11,25 @@
 set -u
 
 B=/sys/class/power_supply/BAT1
-G=/sys/class/drm/card1/device/gpu_busy_percent
+G=/sys/bus/pci/devices/0000:65:00.0/gpu_busy_percent
 P=/sys/kernel/debug/dri/0000:65:00.0/eDP-1/psr_residency
 
-read_w() { printf '%s %s' "$(cat $B/current_now)" "$(cat $B/voltage_now)"; }
+read -r ac < /sys/class/power_supply/ACAD/online
+[[ $ac == 0 ]] || { echo 'HATA: fiş takılı - current_now tüketimi göstermez' >&2; exit 1; }
 
 SETTLE=${SETTLE:-120}
 sleep "$SETTLE"
 
+# Bekleme için fork'suz `read -t`: hiçbir yazar olmayan bir FIFO'dan zaman aşımıyla okur.
+exec {NAP}< <(exec tail -f /dev/null)
+
 fork0=$(awk '/^processes/{print $2}' /proc/stat)
 gpu_s=0; gpu_n=0
 declare -a SAMP
-for i in $(seq 1 6); do
-  set -- $(read_w); SAMP+=("$1 $2")
-  g=$(cat $G 2>/dev/null || echo 0); gpu_s=$((gpu_s+g)); gpu_n=$((gpu_n+1))
-  sleep 10
+for i in 1 2 3 4 5 6; do
+  read -r c < $B/current_now; read -r v < $B/voltage_now; SAMP+=("$c $v")
+  g=0; read -r g 2>/dev/null < $G || g=0; gpu_s=$((gpu_s+g)); gpu_n=$((gpu_n+1))
+  read -t 10 -u "$NAP" _ 2>/dev/null || true
 done
 fork1=$(awk '/^processes/{print $2}' /proc/stat)
 
@@ -40,12 +44,10 @@ echo "fork/s     : $(( (fork1-fork0) / 60 ))"
 echo "gpu_busy   : $(( gpu_s / gpu_n ))%"
 echo "psr_res    : $(cat $P 2>/dev/null || echo '(root gerek)')"
 printf 'örnekler   :'
-tot=0
 for s in "${SAMP[@]}"; do
   set -- $s
   w=$(awk -v c="$1" -v v="$2" 'BEGIN{printf "%.2f", c*v/1e12}')
   printf ' %s' "$w"
-  tot=$(awk -v t="$tot" -v w="$w" 'BEGIN{print t+w}')
 done
 echo
 # power.md kararı ORTALAMAYA değil MİNİMUMA dayanır: arka planda bir şey uyanınca

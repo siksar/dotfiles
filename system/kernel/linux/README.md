@@ -7,7 +7,6 @@ Uygulama sırası `linux.nix` → `patches`: kernel.org `linux-7.3.tar.xz` üst�
 | `0001-cachyos-base-7.3.patch` | CachyOS 7.3 taban seti, final 7.3'e taşınmış (aşağıda). ADIOS, POC seçici, AMD bus-master, TSC directsync, amdgpu/DRM HDR-VRR-HDMI, AMD IOMMU PerfOpt, zram/LRU ayarları, v4l2loopback, vhba, -O3 |
 | `0002-bore-cachy-7.3.patch` | `CachyOS/kernel-patches` `7.3/sched/0001-bore-cachy.patch` (BORE), değiştirilmeden |
 | `0003-x86-add-MZEN5.patch` | Bizim: CachyOS'un Kconfig.cpu seçimine `MZEN5` (`-march=znver5`, `-Ctarget-cpu=znver5`) |
-| `nvidia-open-7.3-dmem-cgroup.patch` | Bizim: nvidia-open 615.71.09 → 7.3 `dmem_cgroup_register_region(const struct dmem_cgroup_init *, fmt, ...)`; `gpu.nix` uygular |
 | `kernel.afdo` (varsa) | `scripts/kernel-afdo.sh profile` çıktısı; varken çekirdek AutoFDO profiliyle derlenir |
 
 ## 0001 nasıl üretildi (19 Eki 2026)
@@ -92,8 +91,7 @@ olarak `linux.nix`'teki CPU_MITIGATIONS yorumuna yaz; kol açıkken AutoFDO prof
 
 - 7.3.x: `linux.nix` `version` + `src` hash; 0001/0002 genelde temiz uygulanır (`nix build …kernel`).
   `kernel.afdo` korunur (politika yukarıda).
-- nvidia ≥ 615.78: kendi conftest'i 7.3 imzasını yokluyor → `nvidia-open-7.3-dmem-cgroup.patch` sil.
-  Ardından `scripts/dgpu-rtd3-probe.sh`: 7.3'teki "Runtime D3 status: Not supported" gerilemesi
+- `scripts/dgpu-rtd3-probe.sh`: 7.3'teki "Runtime D3 status: Not supported" gerilemesi
   (21 Eki 2026, `gpu.nix`) düzeldi mi bak.
 - nixpkgs lld_21 düzeldiğinde (NixOS/nixpkgs#571232) `pkgsKernel` extend'i kaldırılabilir.
 - Büyük sürüm (7.4): `kernel.afdo`'yu sil, profilsiz derle, `scripts/kernel-afdo.sh` ile yeniden topla.

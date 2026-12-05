@@ -15,7 +15,6 @@ in
   boot.blacklistedKernelModules = [ "amdxdna" ];
 
   boot.consoleLogLevel = 0;
-  boot.initrd.verbose  = false;
 
   boot.kernelParams = [
     # mitigations= YOK: azaltmalar derleme zamanında kapalı (linux.nix CPU_MITIGATIONS=n), çekirdek
@@ -24,7 +23,8 @@ in
 
     "amd_pstate=active"
     # amdgpu.gfx_off diye parametre yok (kernel reddeder).
-    "amdgpu.abmlevel=4"
+    # amdgpu.abmlevel=4 KULLANILMIYOR: verilirse çekirdek ABM'yi AC'de de 4'e kilitler (renk kaybı)
+    # ve sysfs panel_power_savings düğümünü hiç oluşturmaz. AC/BAT ABM kararını power-display.nix verir.
 
     # zswap kapalı: zram ile çift sıkıştırma olmasın.
     "zswap.enabled=0"
@@ -53,8 +53,8 @@ in
     # LUKS ile birlikte kilit sonrası fiziksel erişimde açık kapıdır. Bkz. Documentation/luks-secureboot.md.
   ];
 
-  # HDA power_save'in tek tanımı burası (cmdline'da kopyası yok). mkOrder 2000: Ryoku
-  # modülü mkAfter ile power_save=0 ekliyor; modprobe'da aynı parametrenin sonuncusu geçer.
+  # HDA power_save'in tek tanımı burası (cmdline'da kopyası yok). mkOrder 2000: başka
+  # modprobe blokları sonra gelip ezmesin; modprobe'da aynı parametrenin sonuncusu geçer.
   boot.extraModprobeConfig = lib.mkOrder 2000 ''
     options rtw89_pci disable_clkreq=0 disable_aspm_l1=0 disable_aspm_l1ss=0
     options rtw89_core disable_ps_mode=n
@@ -85,7 +85,11 @@ in
       # power/wakeup="disabled" : uykudayken sistemi uyandıramasın
       ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0414", ATTR{idProduct}=="8104", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
       ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="258a", ATTR{idProduct}=="0049", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
-      ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22d4", ATTR{idProduct}=="1503", ATTR{power/control}="on"
+      ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22d4", ATTR{idProduct}=="1503", ATTR{power/control}="on", ATTR{power/wakeup}="disabled"
+      # Sahte s2idle uyanışlarını kes (kapak PNP0C0D:00 ve güç tuşu PNP0C0C:00 açık kalır).
+      ACTION=="add", SUBSYSTEM=="i2c", KERNEL=="i2c-ELAN0A05:00", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
+      ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:63:00.0", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
+      ACTION=="add", SUBSYSTEM=="serio", KERNEL=="serio0", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
     ''
   ];
 
@@ -98,5 +102,7 @@ in
     HandleLidSwitch              = korPower.lid;
     HandleLidSwitchExternalPower = korPower.lidAC;
     HandleSuspendKey             = "suspend";
+    # Uyanış sonrası kısa süre içinde kapak tetiklerini yoksay (s2idle geri uyku yarışı).
+    HoldoffTimeoutSec            = "5s";
   };
 }

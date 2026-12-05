@@ -36,17 +36,16 @@ die "geçersiz --user: '$USER'\n" unless $USER =~ /\A[a-z_][a-z0-9_-]{0,31}\z/;
 
 # 0xFF02 kodu → evdev tuşu + (--act için) eylem. Kodlar fn-probe.pl ölçümünden
 # (16 Eyl 2026). Eylem alanı bir alt program: yalnız --act ile çağrılır.
-# Beşinci alan: eski GNOME çift-toggle bayrağı; GNOME kaldırıldı, okunmuyor.
 my %MAP = (
-	0x92 => [248, 'KEY_MICMUTE',         'Fn+F4 mikrofon',             \&act_mic,      1],
-	0x84 => [148, 'KEY_PROG1',           'Fn+F7 performans/fan modu',  \&act_fan,      0],
-	0x81 => [530, 'KEY_TOUCHPAD_TOGGLE', 'Fn+F9 touchpad kilidi',      \&act_touchpad, 1],
+	0x92 => [248, 'KEY_MICMUTE',         'Fn+F4 mikrofon',             \&act_mic],
+	0x84 => [148, 'KEY_PROG1',           'Fn+F7 performans/fan modu',  \&act_fan],
+	0x81 => [530, 'KEY_TOUCHPAD_TOGGLE', 'Fn+F9 touchpad kilidi',      \&act_touchpad],
 	# Fn+Esc — 19 Eyl 2026 ölçümü. Ham veri "04 00 01 95": ÜÇÜNCÜ bayt 0x01,
 	# bilinen üçlüde 0x00'dı — muhtemelen kilidin yeni durumunu taşıyor, ama
 	# ikinci basış ölçülmediği için doğrulanmadı. Eylem YOK: Fn kilidi klavye
 	# denetleyicisinin kendi içinde uygulanıyor, bizim yapacağımız bir şey yok;
 	# tuşu yine de üretiyoruz, doğru katman orası.
-	0x95 => [465, 'KEY_FN_ESC',          'Fn+Esc Fn kilidi',           sub { 'klavye kendi hallediyor' }, 0],
+	0x95 => [465, 'KEY_FN_ESC',          'Fn+Esc Fn kilidi',           sub { 'klavye kendi hallediyor' }],
 );
 
 # İKİNCİ ALT-PROTOKOL — 19 Eyl 2026'da CANLI journal'dan bulundu.
@@ -75,24 +74,53 @@ my %MAP = (
 # Yüzde eşlemesi BİZİM seçimimiz: ham değerler (0/24/32/50) firmware'in iç
 # ölçeği, yüzde değil. Üç kademeyi eşit aralıklı seçtik.
 my %MAP1 = (
-	0x00 => [228, 'KEY_KBDILLUMTOGGLE', 'Fn+Space aydınlatma: kapalı', sub { act_light(0)   }, 0],
-	0x18 => [230, 'KEY_KBDILLUMUP',     'Fn+Space aydınlatma: düşük',  sub { act_light(33)  }, 0],
-	0x20 => [230, 'KEY_KBDILLUMUP',     'Fn+Space aydınlatma: orta',   sub { act_light(66)  }, 0],
-	0x32 => [230, 'KEY_KBDILLUMUP',     'Fn+Space aydınlatma: yüksek', sub { act_light(100) }, 0],
+	0x00 => [228, 'KEY_KBDILLUMTOGGLE', 'Fn+Space aydınlatma: kapalı', sub { act_light(0)   }],
+	0x18 => [230, 'KEY_KBDILLUMUP',     'Fn+Space aydınlatma: düşük',  sub { act_light(33)  }],
+	0x20 => [230, 'KEY_KBDILLUMUP',     'Fn+Space aydınlatma: orta',   sub { act_light(66)  }],
+	0x32 => [230, 'KEY_KBDILLUMUP',     'Fn+Space aydınlatma: yüksek', sub { act_light(100) }],
 );
 
-# Mikrofon: ses sunucusu KULLANICI oturumunda, köprü root'ta → oturuma in.
+# Mikrofon: ses sunucusu etkin KULLANICI oturumunda, köprü root'ta → etkin oturuma in.
 sub act_mic {
-	my $env = "runuser -u $USER -- env XDG_RUNTIME_DIR=/run/user/" . (getpwnam($USER) // 1000);
-	run("$env wpctl set-mute \@DEFAULT_AUDIO_SOURCE\@ toggle");
+	my $target = $USER;
+	my $desktop = '';
+	my $sid = `loginctl show-seat seat0 -p ActiveSession --value 2>/dev/null`;
+	chomp $sid;
+	if ($sid =~ /\A[A-Za-z0-9_-]+\z/) {
+		my ($name, $desk) = split /\n/, `loginctl show-session $sid -p Name -p Desktop --value 2>/dev/null`;
+		$desktop = $desk // '';
+		$target = $name if defined $name && $name =~ /\A[a-z_][a-z0-9_-]{0,31}\z/;
+	}
+	my $uid = getpwnam($target);
+	return "mikrofon HATA (kullanıcı bulunamadı: $target)" unless defined $uid;
+	# login.nix abla oturumunu hyprland-uwsm üzerinden Plasma'ya yönlendirdiği için logind Desktop
+	# "Hyprland" kalabiliyor → kwin_wayland sürecini doğrudan kontrol et (çift toggle olmasın).
+	my $is_plasma = ($desktop =~ /kde|plasma/i) ? 1 : 0;
+	if (!$is_plasma && opendir(my $pd, '/proc')) {
+		while (my $pid = readdir($pd)) {
+			next unless $pid =~ /\A\d+\z/;
+			my @st = stat("/proc/$pid") or next;
+			next unless $st[4] == $uid;
+			if (slurp("/proc/$pid/comm") eq 'kwin_wayland') {
+				$is_plasma = 1;
+				last;
+			}
+		}
+		closedir($pd);
+	}
+	return 'mikrofon (Plasma işliyor)' if $is_plasma;
+	my $env = "runuser -u $target -- env XDG_RUNTIME_DIR=/run/user/$uid";
+	run("$env wpctl set-mute \@DEFAULT_AUDIO_SOURCE\@ toggle")
+		or return 'mikrofon HATA (wpctl set-mute/runuser başarısız)';
 	my $st = `$env wpctl get-volume \@DEFAULT_AUDIO_SOURCE\@ 2>/dev/null`;
 	chomp $st;
-	return $st =~ /MUTED/ ? 'mikrofon KAPALI' : 'mikrofon açık';
+	return 'mikrofon durumu okunamadı (wpctl/runuser başarısız)' unless $st =~ /^Volume:/;
+	return $st =~ /\[MUTED\]/ ? 'mikrofon KAPALI' : 'mikrofon açık';
 }
 
 # Fan: döngüyü zaten yapan birim var (12 Eyl'den beri tetikleyicisizdi).
 sub act_fan {
-	run('systemctl start aero-fan-cycle.service');
+	run('systemctl start aero-fan-cycle.service') or return 'fan döngüsü HATA (aero-fan-cycle başarısız)';
 	my ($f) = glob '/sys/bus/wmi/devices/ABBC0F75-*/fan_mode';
 	my $mode = $f ? slurp($f) : '?';
 	return "fan modu: $mode";
@@ -108,7 +136,8 @@ sub act_light {
 	my $pct = shift;
 	# 0 = kapalı: `off` rengi ve parlaklığı KORUR, yalnız sönük işaretler —
 	# döngü bir sonraki adımda aynı renge geri açabilsin diye.
-	run($pct == 0 ? 'kbd-rgb off' : "kbd-rgb bright $pct");
+	run($pct == 0 ? 'kbd-rgb off' : "kbd-rgb bright $pct")
+		or return 'aydınlatma HATA (kbd-rgb başarısız)';
 	return $pct == 0 ? 'aydınlatma KAPALI' : "aydınlatma %$pct";
 }
 
@@ -127,14 +156,15 @@ sub act_touchpad {
 	return 'touchpad KAPALI';
 }
 
-sub run { my $c = shift; system("$c >/dev/null 2>&1"); }
+# stdout atılır, stderr journal'a düşer; başarıda doğru döner.
+sub run { my $c = shift; return system("$c 2>&1 >/dev/null") == 0; }
 sub slurp { open(my $f, '<', shift) or return '?'; my $v = <$f>; close $f; chomp $v; $v }
 sub write_to {
 	my ($p, $v) = @_;
 	open(my $f, '>', $p) or return 0;
-	my $ok = print {$f} $v;
-	close $f;
-	return $ok;
+	# sysfs bind/unbind reddi (EBUSY/EINVAL/ENODEV) tamponlu yazımda close'ta ortaya çıkar
+	print {$f} $v or do { close $f; return 0 };
+	return close($f) ? 1 : 0;
 }
 
 # --- kaynak: 0xFF02 taşıyan hidraw düğümü (numara kararlı değil, descriptor'a bak)
@@ -166,7 +196,8 @@ ioctl($ui, UI_SET_KEYBIT, $_) or die "UI_SET_KEYBIT: $!\n"
 	for map { $_->[0] } (values %MAP, values %MAP1);
 
 # uinput_user_dev (eski API): name[80] + input_id + ff_effects_max + 4×64 abs
-my $dev = pack('a80 S S S S l', 'AERO X16 Fn koprusu', 0x03, 0x0414, 0x8104, 1, 0)
+# BUS_VIRTUAL (0x06) + ayrı PID (0x81FF): wmi.nix hwdb kuralı sanal aygıta eşleşmesin.
+my $dev = pack('a80 S S S S l', 'AERO X16 Fn koprusu', 0x06, 0x0414, 0x81FF, 1, 0)
         . ("\0" x (64 * 4 * 4));
 syswrite($ui, $dev) or die "uinput_user_dev yazılamadı: $!\n";
 ioctl($ui, UI_DEV_CREATE, 0) or die "UI_DEV_CREATE: $!\n";
@@ -181,8 +212,9 @@ sub cikis_temizligi {
 	return if $temiz++;
 	return unless defined $ui && defined fileno($ui);   # uinput açılmadan ölünmüş olabilir
 	if ($ACT && !glob '/sys/bus/i2c/drivers/i2c_hid_acpi/i2c-ELAN*') {
-		write_to('/sys/bus/i2c/drivers/i2c_hid_acpi/bind', 'i2c-ELAN0A05:00');
-		print "\ntouchpad geri bağlandı (çıkış temizliği)\n";
+		print write_to('/sys/bus/i2c/drivers/i2c_hid_acpi/bind', 'i2c-ELAN0A05:00')
+			? "\ntouchpad geri bağlandı (çıkış temizliği)\n"
+			: "\ntouchpad geri bağlanamadı (çıkış temizliği)\n";
 	}
 	ioctl($ui, UI_DEV_DESTROY, 0); close $ui;
 }

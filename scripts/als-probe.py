@@ -42,12 +42,12 @@ def read_window():
 
 
 def hwmon_fans():
-    """aorus_laptop hwmon'dan fan RPM'lerini okur (doğrulama referansı)."""
+    """aero_eg61h hwmon'dan fan RPM'lerini okur (doğrulama referansı)."""
     for h in sorted(os.listdir("/sys/class/hwmon")):
         p = f"/sys/class/hwmon/{h}"
         try:
             with open(f"{p}/name") as f:
-                if f.read().strip() != "aorus_laptop":
+                if f.read().strip() != "aero_eg61h":
                     continue
         except OSError:
             continue
@@ -73,7 +73,7 @@ def main():
             "/dev/mem erişimi reddedildi.\n"
             "CONFIG_IO_STRICT_DEVMEM bu bölgeyi kilitliyor olabilir "
             "(bir sürücü talep etmişse). Bu durumda tek yol küçük bir "
-            "ioremap çekirdek modülü — aorus-laptop deseninin aynısı."
+            "ioremap çekirdek modülü — aero_eg61h deseninin aynısı."
         )
     except OSError as e:
         sys.exit(f"/dev/mem okunamadı: {e}")
@@ -92,9 +92,23 @@ def main():
     print(f"  RPM1 = {rpm1:6d}   hwmon fan1_input = {fan1}")
     print(f"  RPM2 = {rpm2:6d}   hwmon fan2_input = {fan2}")
 
-    ok = fan1 is not None and (abs(rpm1 - fan1) <= 200 or abs(rpm2 - fan1) <= 200)
+    # İki fan da okunabilmeli ve en az biri dönmeli: 0 == 0 eşleşmesi hiçbir şey kanıtlamaz.
+    # Sıra (fan1/fan2) PECM ile hwmon arasında yer değiştirmiş olabilir, ikisi de kabul.
+    fans_known = fan1 is not None and fan2 is not None
+    nonzero = (fan1 or 0) > 0 or (fan2 or 0) > 0
+    ok = (
+        fans_known
+        and nonzero
+        and (
+            (abs(rpm1 - fan1) <= 200 and abs(rpm2 - fan2) <= 200)
+            or (abs(rpm1 - fan2) <= 200 and abs(rpm2 - fan1) <= 200)
+        )
+    )
     if ok:
         print("  → EŞLEME DOĞRU. Aşağıdaki LUX değerleri güvenilir.")
+    elif fans_known and not nonzero:
+        print("  → DOĞRULANAMADI: fanlar duruyor (0 RPM); fanları döndürüp")
+        print("    (ör. yük/fan_mode) tekrar çalıştır. LUX değerlerine henüz güvenme.")
     else:
         print("  → EŞLEME TUTMADI. LUX baytları bu adreste DEĞİL;")
         print("    aşağıdaki değerlere güvenme, ham dökümde RPM'i ara.")

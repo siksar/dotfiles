@@ -29,16 +29,16 @@ echo "== araçlar (pinli nixpkgs'ten)"
 TOOLS=$(nix build --no-link --print-out-paths --impure --expr \
   "let f = builtins.getFlake \"$REPO\";
        p = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
-   in p.buildEnv { name = \"dlss-verify-tools\"; paths = [ p.osslsigncode p.exiftool ]; }" 2>/dev/null | tail -1)
-if [ -z "$TOOLS" ] || [ ! -x "$TOOLS/bin/osslsigncode" ]; then
-  echo "  [HATA] osslsigncode/exiftool kurulamadı" >&2; exit 1
+   in p.buildEnv { name = \"dlss-verify-tools\"; paths = [ p.osslsigncode p.exiftool p.jq p.curl p.coreutils ]; }" 2>/dev/null | tail -1)
+if [ -z "$TOOLS" ] || [ ! -x "$TOOLS/bin/osslsigncode" ] || [ ! -x "$TOOLS/bin/jq" ]; then
+  echo "  [HATA] osslsigncode/exiftool/jq kurulamadı" >&2; exit 1
 fi
 echo "  $TOOLS"
 
 # Bilinen sürüm listesi — Proton-CachyOS'un protonfixes'inin kullandığı manifest.
 # Ağ yoksa bu adım atlanır, imza kontrolü yine de yapılır (asıl kanıt odur).
 MF=$(mktemp); trap 'rm -f "$MF"' EXIT
-if curl -fsS --max-time 15 "$MANIFEST_URL" -o "$MF" 2>/dev/null; then
+if "$TOOLS/bin/curl" -fsS --max-time 15 "$MANIFEST_URL" -o "$MF" 2>/dev/null; then
   echo "== manifest indirildi ($(wc -c < "$MF") bayt)"
 else
   echo "== manifest indirilemedi — MD5 çapraz kontrolü atlanacak"; : > "$MF"
@@ -54,7 +54,7 @@ for F in "$@"; do
   VER=$("$TOOLS/bin/exiftool" -s3 -ProductVersion "$F" 2>/dev/null | tr ',' '.')
   DESC=$("$TOOLS/bin/exiftool" -s3 -FileDescription "$F" 2>/dev/null)
   CO=$("$TOOLS/bin/exiftool" -s3 -CompanyName "$F" 2>/dev/null)
-  MD5=$(md5sum "$F" | cut -d' ' -f1 | tr 'a-f' 'A-F')
+  MD5=$("$TOOLS/bin/md5sum" "$F" | cut -d' ' -f1 | tr 'a-f' 'A-F')
   echo "  sürüm     : ${VER:-<yok>}"
   echo "  açıklama  : ${DESC:-<yok>}"
   echo "  şirket    : ${CO:-<yok>}"
@@ -83,13 +83,15 @@ for F in "$@"; do
     # NOT: manifestte md5_hash'i string OLMAYAN girdiler var → ascii_upcase patlıyor
     # ("explode input must be a string") ve TÜM ifade iptal olup sessizce boş
     # dönüyordu, yani her dosya yanlışlıkla "bilinmiyor" görünüyordu. Tip guard'ı şart.
-    HIT=$(jq -r --arg m "$MD5" '
+    HIT=$("$TOOLS/bin/jq" -r --arg m "$MD5" '
           [ .[][]? | select(type=="object")
                    | select((.md5_hash|type)=="string")
                    | select((.md5_hash|ascii_upcase) == $m) ]
           | if length==0 then ""
             else .[0] | "\(.version)  dev=\(.is_dev_file)  imza_geçerli=\(.is_signature_valid)  \(.signed_datetime)"
-            end' "$MF" 2>/dev/null)
+            end' "$MF") || {
+      echo "  manifest  : jq başarısız (manifest JSON değil mi?) — kontrol yapılamadı"; continue
+    }
     if [ -n "$HIT" ]; then
       echo "  manifest  : BULUNDU → $HIT"
     else

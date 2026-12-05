@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+[ "$(id -u)" -eq 0 ] || echo "UYARI: root degil; dmesg/dmidecode/nvme/lspci -vv eksik cikar" >&2
+
 OUT="power-audit-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 
@@ -84,21 +86,29 @@ save usb_autosuspend \
 save lsblk \
 "lsblk -o NAME,SIZE,MODEL,FSTYPE,MOUNTPOINT"
 
-save nvme_list \
-"nvme list"
+if command -v nvme >/dev/null; then
+    save nvme_list \
+    "nvme list"
 
-save nvme_apst \
-"nvme get-feature /dev/nvme0 -f 0x0c -H"
+    save nvme_apst \
+    "nvme get-feature /dev/nvme0 -f 0x0c -H"
+else
+    echo "atlandi: nvme yok" | tee "$OUT/atlandi-nvme.txt"
+fi
 
 ############################
 # Firmware
 ############################
 
-save bios \
-"dmidecode -t bios"
+if command -v dmidecode >/dev/null; then
+    save bios \
+    "dmidecode -t bios"
 
-save system \
-"dmidecode -t system"
+    save system \
+    "dmidecode -t system"
+else
+    echo "atlandi: dmidecode yok" | tee "$OUT/atlandi-dmidecode.txt"
+fi
 
 save fwupd_devices \
 "fwupdmgr get-devices"
@@ -140,9 +150,10 @@ save interrupts \
 # Runtime PM
 ############################
 
-find /sys/bus/pci/devices -name runtime_status \
--exec sh -c 'echo "### {}";cat "{}"' \; \
-> "$OUT/runtime_pm.txt" 2>/dev/null || true
+# /sys/bus/pci/devices sembolik bağlardan oluşur; find inmez, glob iner.
+for f in /sys/bus/pci/devices/*/power/runtime_status; do
+    echo "### $f"; cat "$f" 2>&1
+done > "$OUT/runtime_pm.txt" 2>&1 || true
 
 ############################
 # Powertop
@@ -151,6 +162,8 @@ find /sys/bus/pci/devices -name runtime_status \
 if command -v powertop >/dev/null
 then
     timeout 120 powertop --html="$OUT/powertop.html" || true
+else
+    echo "atlandi: powertop yok" | tee "$OUT/atlandi-powertop.txt"
 fi
 
 ############################
@@ -160,6 +173,8 @@ fi
 if command -v powerstat >/dev/null
 then
     powerstat -R 1 60 > "$OUT/powerstat.txt" || true
+else
+    echo "atlandi: powerstat yok" | tee "$OUT/atlandi-powerstat.txt"
 fi
 
 ############################

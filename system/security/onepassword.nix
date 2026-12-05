@@ -11,11 +11,13 @@
   programs._1password.enable = true;
 
   # 1Password-BrowserSupport süreç adını sabit listeyle karşılaştırır; Zen yok → listeye ekle.
+  # comm 15 karaktere kesilir (.zen-beta-wrapp); exe taban adı ise zen.
   environment.etc."1password/custom_allowed_browsers" = {
     text = ''
       zen
       zen-beta
       .zen-beta-wrapped
+      .zen-beta-wrapp
     '';
     mode = "0755";
   };

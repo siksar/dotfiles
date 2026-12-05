@@ -44,6 +44,8 @@ in
       SCARF_NO_ANALYTICS = "True";
       DO_NOT_TRACK = "True";
       ANONYMIZED_TELEMETRY = "False";
+      # Tüm modeller/RAG/STT/TTS uzak EVREN API'sinde; başlangıçta CUDA/dGPU yoklamasını engelle.
+      CUDA_VISIBLE_DEVICES = "";
     };
   };
 

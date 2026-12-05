@@ -72,6 +72,8 @@ in
     # Modemde MAC filtresi/DHCP rezervasyonu varsa bu cihaz yeni MAC görür.
     AddressRandomization = "network";
   };
+  # Zayıf olmayan 5 GHz bandını 2.4 GHz'e tercih et.
+  networking.wireless.iwd.settings.Rank.BandModifier5Ghz = 2.0;
 
   # Reddedilen bağlantılar journal'a düşer; NixOS varsayılanı da true, açıkça yazıldı.
   networking.firewall.logRefusedConnections = true;

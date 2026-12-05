@@ -6,10 +6,21 @@ let
   powerDisplayScript = pkgs.writeShellScript "power-display" ''
     AC=$(cat /sys/class/power_supply/ACAD/online 2>/dev/null || echo 1)
     PPCTL=${pkgs.power-profiles-daemon}/bin/powerprofilesctl
+    SYSTEMCTL=${pkgs.systemd}/bin/systemctl
+    UID_ZIXAR=$(${pkgs.coreutils}/bin/id -u zixar 2>/dev/null || echo 1000)
 
     # Oyun oturumu açık mı — tek sorgu (üç karar noktası aynı anlık görüntüyü kullanır).
     GAME=0
-    ${pkgs.systemd}/bin/systemctl is-active --quiet game-perf.service && GAME=1
+    "$SYSTEMCTL" is-active --quiet game-perf.service && GAME=1
+
+    # Webcam (GIGABYTE FHD CAMERA, 3277:00b2): USB veri yolu numarasından bağımsız dinamik aç/kapa.
+    set_webcam() {
+      for U in /sys/bus/usb/devices/*; do
+        [ -r "$U/idVendor" ] && [ -r "$U/idProduct" ] || continue
+        [ "$(cat "$U/idVendor" 2>/dev/null)" = "3277" ] && [ "$(cat "$U/idProduct" 2>/dev/null)" = "00b2" ] || continue
+        [ -w "$U/authorized" ] && echo "$1" > "$U/authorized" 2>/dev/null || true
+      done
+    }
 
     # PPD set, istenen profil kendi sandığına eşitse no-op; boot'ta 'balanced' sanıp EPP performance'ta kalıyor
     # → EPP'yi geri oku, uyuşmuyorsa başka profile uğrayıp dön. Ham EPP yazma (TLP kavgası).
@@ -31,18 +42,22 @@ let
     }
 
     # nvidia-powerd yalnız fişte (Dynamic Boost zaten yalnız AC'de). --no-block: Type=dbus beklemesin.
-    SYSTEMCTL=${pkgs.systemd}/bin/systemctl
-
     if [ "$AC" = "0" ]; then
       # Webcam pilde hard-off (autosuspend yetmez, enumerate bile olmasın)
-      echo 0 > /sys/bus/usb/devices/1-1/authorized 2>/dev/null || true
+      set_webcam 0
       ppd_apply power-saver
       "$SYSTEMCTL" stop --no-block nvidia-powerd.service 2>/dev/null || true
+      # ABM: yalnız pilde 4, fişte 0 (renk doğruluğu).
+      for P in /sys/class/drm/card*-eDP-*/amdgpu/panel_power_savings; do
+        [ -w "$P" ] && echo 4 > "$P" 2>/dev/null || true
+      done
     else
-      echo 1 > /sys/bus/usb/devices/1-1/authorized 2>/dev/null || true
+      set_webcam 1
       "$SYSTEMCTL" start --no-block nvidia-powerd.service 2>/dev/null || true
+      for P in /sys/class/drm/card*-eDP-*/amdgpu/panel_power_savings; do
+        [ -w "$P" ] && echo 0 > "$P" 2>/dev/null || true
+      done
       # AC: balanced (oyunda da: CPU+dGPU Dynamic Boost bütçesini paylaşır). GR_CPUMAX işareti varsa performance.
-      UID_ZIXAR=$(${pkgs.coreutils}/bin/id -u zixar 2>/dev/null || echo 1000)
       if [ "$GAME" = "1" ] && [ -f "/run/user/$UID_ZIXAR/gamerun-cpumax" ]; then
         ppd_apply performance
       else
@@ -90,10 +105,14 @@ let
       for P in /proc/[0-9]*; do
         PID=''${P#/proc/}
         # Kernel thread'i boş cmdline'dan tanı. `[ -s cmdline ]` KULLANMA: procfs boyutu hep 0.
-        IFS= read -r -d "" _CMD < "$P/cmdline" 2>/dev/null || continue
-        # nix-daemon muafiyeti (cores.nix) korunsun: derlemeler 16 CPU'da kalmalı.
-        read -r _COMM < "$P/comm" 2>/dev/null || true
-        [ "$_COMM" = "nix-daemon" ] && continue
+        # Bazı kullanıcı süreçlerinde (örn. Electron renderer) sonda NUL yoksa read -d "" 1 döner → _CMD'yi de kontrol et.
+        _CMD=
+        { IFS= read -r -d "" _CMD < "$P/cmdline"; } 2>/dev/null || [ -n "$_CMD" ] || continue
+        # nix-daemon muafiyeti (cores.nix) korunsun: derlemeler 16 CPU'da kalmalı. Daemon'un
+        # fork+exec ettiği çocuklar (cc1, ninja…) başka comm taşır → cgroup ile tanı.
+        _CG=
+        { read -r _CG < "$P/cgroup"; } 2>/dev/null || true
+        case "$_CG" in *nix-daemon.service*) continue ;; esac
         "$TASKSET" -a -pc "$MASK" "$PID" >/dev/null 2>&1 || true
       done
     fi
@@ -110,8 +129,21 @@ let
       fi
     done
 
-    # --no-block: compositor hazır değilken asılıp graphical.target'ı ve switch'i kilitliyordu.
-    "$SYSTEMCTL" --user -M zixar@.host start --no-block power-display-user.service 2>/dev/null || true
+    # Çok kullanıcılı / donuk oturum güvenliği: abla oturumunda user@1000 boşuna ayağa kalkmasın;
+    # yalnız zixar etkin veya çevrimiçi oturuma sahipken ve D-Bus soketi hazırken tetikle.
+    LOGINCTL=${pkgs.systemd}/bin/loginctl
+    ZIXAR_STATE=$("$LOGINCTL" show-user zixar -p State --value 2>/dev/null || true)
+    if [ -S "/run/user/$UID_ZIXAR/bus" ] \
+       && "$SYSTEMCTL" is-active --quiet "user@$UID_ZIXAR.service" \
+       && { [ "$ZIXAR_STATE" = "active" ] || [ "$ZIXAR_STATE" = "online" ]; }; then
+      # --no-block: compositor hazır değilken asılıp graphical.target'ı ve switch'i kilitliyordu.
+      "$SYSTEMCTL" --user -M zixar@.host start --no-block power-display-user.service 2>/dev/null || true
+
+      # Fişe takılınca pilde atlanan Drive yedeği (home/apps/backup.nix); birim yoksa (apps.backup = false) çağırma.
+      if [ "$AC" = "1" ] && "$SYSTEMCTL" --user -M zixar@.host cat restic-gdrive-resume.service >/dev/null 2>&1; then
+        "$SYSTEMCTL" --user -M zixar@.host start --no-block restic-gdrive-resume.service 2>/dev/null || true
+      fi
+    fi
   '';
 
   # Hyprland'de tazeleme sabit; VRR fişe bağlı, karar main.lua power_sync()'te.
@@ -122,11 +154,24 @@ let
   '';
 in
 {
-  services.upower.enable = true;
+  services.upower = {
+    enable = true;
+    usePercentageForPolicy = true;
+    percentageLow = 20;
+    percentageCritical = 10;
+    percentageAction = 5;
+    # nohibernate yüzünden varsayılan HybridSleep kullanılamıyor ve %2'de ani PowerOff yapıyordu.
+    criticalPowerAction = "Suspend";
+    allowRiskyCriticalPowerAction = true;
+  };
 
   services.udev.extraRules = ''
     ACTION=="change", SUBSYSTEM=="power_supply", KERNEL=="ACAD", \
       RUN+="${pkgs.systemd}/bin/systemctl start --no-block power-display.service"
+  '';
+
+  powerManagement.resumeCommands = ''
+    ${pkgs.systemd}/bin/systemctl --no-block start power-display.service
   '';
 
   # wantedBy=graphical.target (multi-user DEĞİL): PPD After=multi-user.target taşıyor → sıralama döngüsü.

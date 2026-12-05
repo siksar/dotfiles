@@ -89,7 +89,7 @@ for my $e (@evd) {
 	else { warn "$e->{dev}: $!\n" }
 }
 if (open(my $j, '-|', 'journalctl -kf -n0 -o cat')) {
-	$fh{fileno $j} = { h => $j, kind => 'jrn', tag => 'kernel' };
+	$fh{fileno $j} = { h => $j, kind => 'jrn', tag => 'kernel', buf => '' };
 } else { warn "journalctl açılamadı: $!\n" }
 die "hiçbir kanal açılamadı\n" unless %fh;
 
@@ -104,11 +104,21 @@ my %KEY = (
 	212=>'CAMERA', 224=>'BRIGHTNESSDOWN', 225=>'BRIGHTNESSUP', 226=>'MEDIA',
 	227=>'SWITCHVIDEOMODE', 228=>'KBDILLUMTOGGLE', 229=>'KBDILLUMDOWN',
 	230=>'KBDILLUMUP', 247=>'RFKILL', 248=>'MICMUTE', 464=>'FN', 530=>'TOUCHPAD_TOGGLE',
-	431=>'PROG3', 432=>'PROG4', 148=>'PROG1', 149=>'PROG2',
+	202=>'PROG3', 203=>'PROG4', 431=>'DISPLAYTOGGLE', 148=>'PROG1', 149=>'PROG2',
 );
 my %TYPE = (0=>'SYN', 1=>'KEY', 4=>'MSC', 5=>'SW');
 
+# Okuma 0 (EOF) ya da undef (ENODEV vb.) dönerse kanal kapatılır; yoksa select hep
+# okunabilir döner ve döngü %100 CPU ile döner.
+sub close_chan {
+	my ($fd) = @_;
+	my $e = delete $fh{$fd};
+	vec($rin, $fd, 1) = 0;
+	warn "$e->{tag}: kanal kapandı\n";
+}
+
 while (1) {
+	last unless %fh;
 	my $r = $rin;
 	my $n = select($r, undef, undef, undef);
 	next if $n <= 0;
@@ -116,22 +126,26 @@ while (1) {
 		next unless vec($r, $fd, 1);
 		my $e = $fh{$fd};
 		if ($e->{kind} eq 'jrn') {
-			my $line = readline $e->{h};
-			next unless defined $line;
-			next unless $line =~ /EC olayi|EC event/;
-			chomp $line;
-			out('WMI ', $line);
+			# readline PerlIO tamponuna birden çok satır alabilir ve select bunları görmez;
+			# sysread + kendi satır bölme.
+			my $got = sysread($e->{h}, my $chunk, 4096);
+			unless ($got) { close_chan($fd); next }
+			$e->{buf} .= $chunk;
+			while ($e->{buf} =~ s/^([^\n]*)\n//) {
+				my $line = $1;
+				out('WMI ', $line) if $line =~ /EC olayi|EC event/;
+			}
 		} elsif ($e->{kind} eq 'hid') {
 			my $buf = '';
 			my $got = sysread($e->{h}, $buf, 64);
-			next unless $got;
+			unless ($got) { close_chan($fd); next }
 			my @b = unpack('C*', substr($buf, 0, $got));
 			out('HID ', sprintf("%-14s %s%s", $e->{tag},
 				join(' ', map { sprintf('%02X', $_) } @b), decode_hid(\@b)));
 		} else {
 			my $buf = '';
 			my $got = sysread($e->{h}, $buf, 24 * 16);
-			next unless $got;
+			unless ($got) { close_chan($fd); next }
 			for (my $i = 0; $i + 24 <= $got; $i += 24) {
 				my (undef, undef, $type, $code, $val) = unpack('q q S S l', substr($buf, $i, 24));
 				next if $type == 0;               # SYN gürültüsü

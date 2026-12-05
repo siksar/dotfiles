@@ -205,8 +205,8 @@ k_bright() {
 
 k_wifi() {
   case $1 in
-    init) rfkill list wlan >/dev/null 2>&1 ;;
-    A) rfkill unblock wlan ;;
+    init) WIFI_ORIG=$(rfkill -n -o SOFT list wlan 2>/dev/null | head -n1); [[ -n $WIFI_ORIG ]] ;;
+    A) if [[ $WIFI_ORIG == blocked ]]; then rfkill block wlan; else rfkill unblock wlan; fi ;;
     B) rfkill block wlan ;;
   esac
 }
@@ -222,7 +222,7 @@ k_apps() {
       local -A skip=() ; local p=$$ cg
       while (( p > 1 )); do
         cg=$(sed 's/^0:://' /proc/$p/cgroup 2>/dev/null); skip[/sys/fs/cgroup$cg]=1
-        p=$(awk '{print $4}' /proc/$p/stat 2>/dev/null) || break
+        p=$(awk '/^PPid:/{print $2}' /proc/$p/status 2>/dev/null); [[ $p =~ ^[0-9]+$ ]] || break
       done
       APPS=()
       while IFS= read -r d; do

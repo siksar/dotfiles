@@ -109,7 +109,6 @@ in
   services.n8n.environment = {
     N8N_INSTANCE_AI_SANDBOX_ENABLED = "true";
     N8N_INSTANCE_AI_SANDBOX_PROVIDER = "n8n-sandbox";
-    N8N_INSTANCE_AI_SANDBOX_API_URL = "http://127.0.0.1:3200";
     N8N_SANDBOX_SERVICE_URL = "http://127.0.0.1:3200";
   };
 

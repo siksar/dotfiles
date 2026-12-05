@@ -7,11 +7,11 @@
 let
   claudeDesktop = pkgs.stdenv.mkDerivation rec {
     pname = "claude-desktop";
-    version = "2.7032.0";
+    version = "4.23118.1";
 
     src = pkgs.fetchurl {
       url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${version}_amd64.deb";
-      sha256 = "1e7f4504bca5b2f6b2d3c4123d145d727647e77f2ee2d046850711e61e7d7b11";
+      sha256 = "b09ccdd72b38916c9637d48548db70e77c425eb2e09bb467465409d2ff9d287a";
     };
 
     nativeBuildInputs = with pkgs; [
@@ -60,13 +60,18 @@ let
       libxrender
       libxscrnsaver
       libxshmfence
+      pipewire # 4.x claude-native ekran paylaşımı
     ];
 
-    # dlopen ile yüklenenler (libudev, libsecret, libnotify)
+    # dlopen ile yüklenenler (libudev, libsecret, libnotify, libEGL/libGL, Vulkan).
+    # libGL yokken GPU süreci "Could not dlopen native EGL: libEGL.so.1" ile ölüp
+    # yazılım çizimine düşüyordu (journal 28 Eki 2026).
     runtimeDependencies = with pkgs; [
       (lib.getLib systemd)
       libsecret
       libnotify
+      libGL
+      vulkan-loader
     ];
 
     unpackPhase = ''

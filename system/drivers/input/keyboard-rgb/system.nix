@@ -15,7 +15,7 @@ let
     if systemctl --user is-active -q "$unit"; then
       systemctl --user stop "$unit"
     else
-      # başka bir mod dönüyorsa önce onu durdur (ExecStopPost firmware'i iade eder)
+      # başka bir mod dönüyorsa önce onu durdur (ExecStopPost kayıtlı durumu geri yazar)
       systemctl --user stop 'kbd-rgb-anim@*.service' >/dev/null 2>&1 || true
       systemctl --user start "$unit"
     fi
@@ -61,8 +61,9 @@ in
     serviceConfig = {
       Type = "simple";
       ExecStart = "${kbd-rgb}/bin/kbd-rgb anim %i";
-      # Durdurulunca firmware efektlerini iade et.
-      ExecStopPost = "${kbd-rgb}/bin/kbd-rgb auto on";
+      # Durdurulunca kayıtlı durumu (renk/parlaklık/açık-kapalı) yeniden yaz; firmware beyaz efektine düşmesin.
+      # Firmware efektleri isteniyorsa elle `kbd-rgb auto on`.
+      ExecStopPost = "${kbd-rgb}/bin/kbd-rgb restore ${kbdFallback}";
       Restart = "no";
       Nice = 10;
     };

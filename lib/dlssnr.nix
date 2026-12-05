@@ -25,6 +25,8 @@ let
   # rebuild sonrası eski Proton'a takılmaz.
   dlssnrProton = pkgs.writeShellScriptBin "dlssnr-proton" ''
     # dlssnr-helper bunu runner_type=proton olarak "<bu> run dlssnr_helper.exe" diye çağırır.
+    # Oturumun iGPU yalıtımını (uwsm/env-hyprland) kaldır: NGX / VK_NV_optical_flow dGPU ister.
+    unset VK_LOADER_DRIVERS_DISABLE VK_DRIVER_FILES VK_ICD_FILENAMES __EGL_VENDOR_LIBRARY_FILENAMES
     exec ${steam-run}/bin/steam-run ${proton}/proton "$@"
   '';
 
@@ -63,7 +65,6 @@ let
     preFixup = ''
       autoPatchelf $out/bin/dlssnr-gui
     '';
-    dontWrapQtApps = false;
 
     postFixup = ''
       patchShebangs $out/bin/dlssnr-helper
@@ -106,8 +107,10 @@ let
     bin="''${XDG_DATA_HOME:-$HOME/.local/share}/dlssnr/binaries"
     if [ ! -f "$bin/nvngx_dlssnr.dll" ] || [ -L "$bin/nvngx_dlssnr.dll" ]; then
       steam="''${XDG_DATA_HOME:-$HOME/.local/share}/Steam"
-      libs=$(sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"$/\1/p' "$steam/steamapps/libraryfolders.vdf" 2>/dev/null)
-      found=$(for l in "$steam" $libs; do
+      # Yollar satır satır okunur: boşluklu kütüphane yolu (/mnt/Game Drive/...) parçalanmasın.
+      found=$({ printf '%s\n' "$steam"
+                sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"$/\1/p' "$steam/steamapps/libraryfolders.vdf" 2>/dev/null
+              } | while IFS= read -r l; do
                 [ -d "$l/steamapps/common" ] && find "$l/steamapps/common" -maxdepth 6 -iname nvngx_dlssnr.dll -printf '%T@ %p\n' 2>/dev/null
               done | sort -rn | sed -n '1s/^[^ ]* //p')
       if [ -n "$found" ]; then

@@ -4,9 +4,11 @@
 #
 # İki ölçü, ikisi de pilde (PPD power-saver, 2 GHz tavan, boost kapalı — power-display'in pil kolu):
 #   idle : SETTLE s sakinleşme + N×10 s örnek, MİNİMUM W (pencerede fork yok).
-#   load : sabit iş = JOBS paralel sha256sum, tmpfs'teki aynı SIZE MiB veri üstünde (tarayıcı/
-#          Electron gibi çok iş parçacıklı hafif yükün vekili). Ölçü: süre (s) ve enerji (J, 1 s
-#          örneklerle ∫P dt). Maske "bedava" ise B'nin J'si A'dan düşük olmamalı.
+#   load : sabit iş = JOBS paralel işçi, her biri tmpfs'teki SIZE MiB veri üstünde REPS kez
+#          sha256sum (tarayıcı/Electron gibi çok iş parçacıklı hafif yükün vekili; varsayılan
+#          REPS=30 ile pilde ölçüm >= 30 s sürer, 1-2 örneğe düşmez). Ölçü: süre (s) ve enerji
+#          (J, 1 s örnek × gerçek geçen süre ile ∫P dt; son dilim işler bitince kesilir).
+#          Maske "bedava" ise B'nin J'si A'dan düşük olmamalı.
 # cpu-hybrid.md'nin iso-frekans ölçümü (Zen5c ×1,10 enerji) tek iş parçacığıydı; bu betik
 # sistem düzeyinde (maske + arka plan + paralellik) bakar.
 #
@@ -16,7 +18,7 @@
 # KULLANIM (fişsiz, %40 parlaklık, uygulamalar kapalı, dokunma):
 #   sudo bash scripts/battery-mask-ab.sh
 #   sudo MODES=idle ORDER="A B B A A B B A" bash scripts/battery-mask-ab.sh
-# Değişkenler: MODES="idle load" ORDER="A B B A" SETTLE=60 N=6 JOBS=4 SIZE=768 OUT=/tmp/battery-mask-ab.txt
+# Değişkenler: MODES="idle load" ORDER="A B B A" SETTLE=60 N=6 JOBS=4 SIZE=768 REPS=30 OUT=/tmp/battery-mask-ab.txt
 set -u
 PATH=/run/wrappers/bin:/run/current-system/sw/bin:$PATH
 
@@ -28,6 +30,7 @@ SETTLE=${SETTLE:-60}
 N=${N:-6}
 JOBS=${JOBS:-4}
 SIZE=${SIZE:-768}
+REPS=${REPS:-30}
 OUT=${OUT:-/tmp/battery-mask-ab.txt}
 BAT=/sys/class/power_supply/BAT1
 ZEN5C=1,3,5,7,9,11,13,15
@@ -39,7 +42,7 @@ systemctl is-active --quiet game-perf.service && { echo "HATA: game-perf açık 
 
 DATA=/dev/shm/battery-mask-ab.bin
 restore() {
-  rm -f "$DATA"
+  rm -f "$DATA" "$DATA".end.*
   systemctl start power-display.service 2>/dev/null || true
 }
 trap restore EXIT
@@ -48,13 +51,15 @@ exec {NAP}< <(exec tail -f /dev/null)
 nap() { read -t "$1" -u "$NAP" _ 2>/dev/null || true; }
 
 set_mask() {
-  local mask=$1 P PID comm
+  local mask=$1 P PID _CG
   taskset -a -pc "$mask" 1 >/dev/null 2>&1 || true
   for P in /proc/[0-9]*; do
     PID=${P#/proc/}
     IFS= read -r -d "" _ < "$P/cmdline" 2>/dev/null || continue   # kernel thread'leri atla
-    read -r comm < "$P/comm" 2>/dev/null || true
-    [[ $comm == nix-daemon ]] && continue
+    # nix-daemon'un fork+exec ettiği çocuklar (cc1, ninja…) başka comm taşır → cgroup ile tanı.
+    _CG=
+    read -r _CG < "$P/cgroup" 2>/dev/null || true
+    case "$_CG" in *nix-daemon.service*) continue ;; esac
     taskset -a -pc "$mask" "$PID" >/dev/null 2>&1 || true
   done
 }
@@ -75,17 +80,27 @@ measure_idle() {
 
 measure_load() {
   nap "$SETTLE"
-  local t0 t1 e=0 pids=() j
-  t0=$(date +%s%N)
-  for ((j = 0; j < JOBS; j++)); do sha256sum "$DATA" >/dev/null & pids+=($!); done
-  # 1 s örneklerle enerji: tüm işler bitene kadar.
+  local t0 last now tend t e=0 p pids=() j k f
+  rm -f "$DATA".end.*
+  t0=${EPOCHREALTIME/[.,]/}; last=$t0
+  for ((j = 0; j < JOBS; j++)); do
+    ( for ((k = 0; k < REPS; k++)); do sha256sum "$DATA" >/dev/null; done
+      echo "${EPOCHREALTIME/[.,]/}" > "$DATA.end.$j" ) &
+    pids+=($!)
+  done
+  # 1 s örnek × gerçek geçen süre (µW × µs = pJ); tüm işler bitene kadar.
   while kill -0 "${pids[@]}" 2>/dev/null; do
-    e=$((e + $(uw)))      # µW × 1 s = µJ
     nap 1
+    p=$(uw); now=${EPOCHREALTIME/[.,]/}
+    e=$((e + p * (now - last))); last=$now
   done
   wait
-  t1=$(date +%s%N)
-  awk -v e="$e" -v d="$(( (t1 - t0) / 1000000 ))" 'BEGIN{printf "süre %.1f s  enerji %.1f J  ort %.2f W", d/1000, e/1e6, (e/1e6)/(d/1000)}'
+  # Son işçinin gerçek bitişi; ondan sonraki artık dilim (boşta) enerjiden düşülür.
+  tend=$t0
+  for f in "$DATA".end.*; do read -r t < "$f"; ((t > tend)) && tend=$t; done
+  rm -f "$DATA".end.*
+  ((last > tend)) && e=$((e - p * (last - tend)))
+  awk -v e="$e" -v d="$((tend - t0))" 'BEGIN{printf "süre %.1f s  enerji %.1f J  ort %.2f W", d/1e6, e/1e12, (e/1e12)/(d/1e6)}'
 }
 
 echo "veri hazırlanıyor: $SIZE MiB → $DATA" >&2

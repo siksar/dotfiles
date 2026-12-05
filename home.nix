@@ -19,11 +19,13 @@ in
     (on kor.apps.vesktop ./home/apps/vesktop.nix)
     (on kor.apps.zen ./home/apps/zen.nix)
     (on kor.apps.helium ./home/apps/helium.nix)
+    ./home/apps/adam.nix
     (on kor.apps.brave ./home/apps/brave.nix)
     (on kor.apps.media ./home/apps/media.nix)
     (on kor.apps.games ./home/apps/games.nix)
     (on kor.apps.minecraft ./home/apps/minecraft.nix)
     (on kor.apps.emu ./home/apps/emu.nix)
+    (on kor.apps.lutris ./home/apps/lutris.nix)
     (on kor.apps.opencode ./home/apps/opencode.nix)
     (on kor.apps.jcode ./home/apps/jcode.nix)
     (on kor.apps.antigravity ./home/apps/antigravity.nix)
@@ -32,6 +34,9 @@ in
     (on kor.apps.lollypop ./home/apps/lollypop.nix)
     (on kor.apps.syncthing ./home/apps/syncthing.nix)
     (on kor.apps.backup ./home/apps/backup.nix)
+
+    # Hermes Agent: CLI + Telegram gateway (sırlar ~/.secrets/hermes.env).
+    ./home/apps/hermes.nix
 
     # Kor Merkezi: bu ayarların GUI'si + korctl + gece kipi.
     ./home/apps/kor-center.nix
@@ -46,6 +51,13 @@ in
   home.homeDirectory = "/home/zixar";
   home.stateVersion  = "26.05";
   programs.home-manager.enable = true;
+
+  # UWSM Hyprland rice'ı (home/desktop/hyprland/tenhour.nix): "10hour" sade waybar + rofi
+  # (25 Eki 2026 deneme), "kor" (Kairos adası) 5 Kas 2026'da kaldırıldı.
+  hypr.rice = "10hour";
+  # 10Hour'un adası: "waybar" = eski waybar adası (25 Eki 2026 geri istendi),
+  # "omarchy" = omarchy-dynamic-island, "own" = tenhour/island.qml.
+  hypr.tenhourIsland = "waybar";
 
   # qtct: Stylix'in 'gnome' Qt platformu desteklenmiyor (eval uyarısı).
   stylix.targets.qt.platform = "qtct";

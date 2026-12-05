@@ -17,11 +17,11 @@
 # KULLANIM: bash scripts/kernel-update-check.sh   (ağ yoksa sessizce 0 ile çıkar)
 set -u
 
-KERNEL_VERSION=${KERNEL_VERSION:-$(uname -r | grep -o '^[0-9]\+\.[0-9]\+\(\.[0-9]\+\)\?')}
+KERNEL_VERSION=${KERNEL_VERSION:-$(uname -r | grep -o '^[0-9]\+\.[0-9]\+\(\.[0-9]\+\)\?' || true)}
 HAS_CACHY_BASE=${HAS_CACHY_BASE:-0}
 STATE_DIR=${STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/kernel-update-check}
 
-series=$(echo "$KERNEL_VERSION" | grep -o '^[0-9]\+\.[0-9]\+')
+series=$(echo "$KERNEL_VERSION" | grep -o '^[0-9]\+\.[0-9]\+' || true)
 [ -n "$series" ] || { echo "sürüm okunamadı: '$KERNEL_VERSION'" >&2; exit 0; }
 
 # x.y → x.y.0 (sort -V karşılaştırması için)
@@ -31,6 +31,10 @@ newer() { [ "$(norm "$1")" != "$(norm "$2")" ] && [ "$(printf '%s\n%s\n' "$(norm
 msgs=()
 
 rel=$(curl -fsS --max-time 20 https://www.kernel.org/releases.json 2>/dev/null) || rel=""
+# HTTP 200 ama JSON değil (captive portal, vekil sayfası): jq errexit ile betiği düşürmesin.
+if [ -n "$rel" ] && ! echo "$rel" | jq -e '.releases | arrays' >/dev/null 2>&1; then
+  rel=""
+fi
 if [ -n "$rel" ]; then
   # Serideki en yeni sürüm ve EOL bayrağı
   best=$(echo "$rel" | jq -r --arg s "$series" \
@@ -39,7 +43,12 @@ if [ -n "$rel" ]; then
   eol=$(echo "$rel" | jq -r --arg s "$series" \
     '[.releases[] | select(.version == $s or (.version | startswith($s + "."))) | .iseol] | any')
   if [ -n "$best" ] && newer "$best" "$KERNEL_VERSION"; then
-    msgs+=("kernel.org: $best çıktı (yapılandırılan $KERNEL_VERSION). linux.nix version + src hash; README bump listesi.")
+    # Kaynak yalnız zixar variant'ında linux.nix; diğerlerinde çekirdek nixpkgs'ten gelir.
+    if [ "${KERNEL_VARIANT:-zixar}" = zixar ]; then
+      msgs+=("kernel.org: $best çıktı (yapılandırılan $KERNEL_VERSION). linux.nix version + src hash; README bump listesi.")
+    else
+      msgs+=("kernel.org: $best çıktı (yapılandırılan $KERNEL_VERSION); çekirdek nixpkgs (variant=$KERNEL_VARIANT) — nixpkgs girdisini güncelleyince gelir.")
+    fi
   fi
   [ "$eol" = "true" ] && msgs+=("kernel.org: $series serisi EOL — bir sonraki seriye geçişi planla.")
   main=$(echo "$rel" | jq -r '.releases[] | select(.moniker == "mainline") | .version' | head -1)

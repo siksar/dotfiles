@@ -1,31 +1,26 @@
-# RPCS3 + shadPS4; emu-run → gamerun. dGPU: GR_GPU=nvidia emu-run rpcs3.
+# RPCS3 + shadPS4 + KytyPS5 (PS5); emu-run → gamerun. dGPU: GR_GPU=nvidia emu-run rpcs3.
 { pkgs, ... }:
 
 let
-  # PATH'e değil store yoluna bağlı: PATH'teki başka bir `gamerun` (ya da yokluğu) sarmalayıcıyı bozmasın.
-  gamerun = "${import ../../lib/gamerun.nix { inherit pkgs; }}/bin/gamerun";
-  emu-run = pkgs.writeShellScriptBin "emu-run" ''
-    # emu-run — dGPU PRIME offload zincirine emülatör delegesi
-    # Kullanım: emu-run {rpcs3|shadps4} [argümanlar...]
-    # PRIME env gamerun'dan miras (exec eder; gamemode kullanılmaz, bkz. lib/gamerun.nix). Proton env'leri native
-    # Vulkan emülatörlerinde no-op → RPCS3/shadps4'de zararsız.
-    case "$1" in
-      rpcs3)   shift; exec ${gamerun} ${pkgs.rpcs3}/bin/rpcs3 "$@" ;;
-      shadps4) shift; exec ${gamerun} ${pkgs.shadps4}/bin/shadps4 "$@" ;;
-      *)
-        echo "emu-run: bilinmeyen emülatör: $1" >&2
-        echo "Kullanım: emu-run {rpcs3|shadps4} [argümanlar...]" >&2
-        exit 2
-        ;;
-    esac
-  '';
+  emu-run = import ../../lib/emu-run.nix { inherit pkgs; };
+  kytyps5 = import ../../lib/kytyps5.nix { inherit pkgs; };
 in
 {
   home.packages = [
     pkgs.rpcs3
     pkgs.shadps4
     emu-run
+    kytyps5
   ];
+
+  # Arşiv .desktop getirmiyor; girdi doğrudan emu-run'dan açar → KytyPS5 gamerun zincirinde (dGPU, game-perf).
+  xdg.desktopEntries.kytyps5 = {
+    name = "KytyPS5";
+    genericName = "PlayStation 5 emülatörü";
+    exec = "${emu-run}/bin/emu-run kyty";
+    icon = "applications-games";
+    categories = [ "Game" "Emulator" ];
+  };
 
   # .desktop başlatıcıları PRIME env'i vermez (iGPU); dGPU için terminalden emu-run.
 }

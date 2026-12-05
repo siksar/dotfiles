@@ -17,6 +17,8 @@
 # Değişkenler: SETTLE=120 N=6 LOG=~/.local/state/rcu-lazy-ab.tsv
 set -u
 PATH=/run/current-system/sw/bin:$PATH
+# tr_TR gibi yerel ayarlarda bash printf %.3f, awk'ın nokta ondalıklı çıktısını okuyamaz.
+export LC_ALL=C
 
 LOG=${LOG:-${XDG_STATE_HOME:-$HOME/.local/state}/rcu-lazy-ab.tsv}
 SETTLE=${SETTLE:-120}

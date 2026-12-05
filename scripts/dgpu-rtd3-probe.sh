@@ -2,10 +2,10 @@
 # dGPU RTD3 (runtime D3) teşhisi — SALT OKUNUR, nvidia-smi ÇAĞIRMAZ (GPU'yu uyandırır, ölçümü bozar).
 #
 # Ne söyler:
-#   1. Şu an: runtime_status / askı süresi / runtime_usage, sürücünün RTD3 kararı
-#      (/proc/driver/nvidia/gpus/*/power), yüklü NVreg_* parametreleri, köprü (00:03.1) durumu.
-#   2. Kim tutuyor: /dev/nvidia* açık tutan süreçler ve libnvidia/libcuda eşlemiş olanlar
-#      (root değilsen yalnız kendi süreçlerin görünür).
+#   1. Şu an: runtime_status / askı süresi / runtime_usage, HDA ses işlevi (.1), sürücünün RTD3
+#      kararı (/proc/driver/nvidia/gpus/*/power), yüklü NVreg_* parametreleri, köprü (00:03.1) durumu.
+#   2. Kim tutuyor: /dev/nvidia* ve dGPU DRM düğümlerini (card/render) açık tutan süreçler ile
+#      libnvidia/libcuda eşlemiş olanlar (root değilsen yalnız kendi süreçlerin görünür).
 #   3. Geçmiş: her boot için çekirdek + RTD3 uyanma sayısı. Vekil ölçü: çekirdeğin
 #      quirk_nvidia_hda'sı ("Enabling HDA controller") yalnız GPU gücü kesilip geri gelince
 #      basar → runtime resume + s2idle dönüşü. Askı (s2idle) sayısı çıkarılınca kalan ≈ RTD3 uyanması.
@@ -26,7 +26,9 @@ set -u
 PATH=/run/current-system/sw/bin:$PATH
 
 GPU=${GPU:-0000:64:00.0}
+HDA=${HDA:-${GPU%.*}.1}
 D=/sys/bus/pci/devices/$GPU
+DH=/sys/bus/pci/devices/$HDA
 BOOTS=${BOOTS:-12}
 GENS=${GENS:-8}
 WATCH=${WATCH:-0}
@@ -41,6 +43,12 @@ for f in control runtime_status runtime_suspended_time runtime_active_time runti
   printf '  %-24s %s\n' "$f" "$(rd "$D/power/$f")"
 done
 printf '  %-24s %s\n' power_state "$(rd "$D/power_state")" d3cold_allowed "$(rd "$D/d3cold_allowed")"
+if [[ -e $DH ]]; then
+  printf '  %-24s %s / %s / usage=%s\n' "ses $HDA" "$(rd "$DH/power/runtime_status")" \
+    "$(rd "$DH/power_state")" "$(rd "$DH/power/runtime_usage")"
+else
+  printf '  %-24s %s\n' "ses $HDA" "(yok)"
+fi
 printf '  %-24s %s / %s / kids=%s\n' "köprü $BR" "$(rd "/sys/bus/pci/devices/$BR/power/runtime_status")" \
   "$(rd "/sys/bus/pci/devices/$BR/power_state")" "$(rd "/sys/bus/pci/devices/$BR/power/runtime_active_kids")"
 printf '  %-24s %s\n' "köprü ACPI" "$(rd "/sys/bus/pci/devices/$BR/firmware_node/path")"
@@ -62,11 +70,17 @@ esac
 echo
 echo "== 2. Tutucular"
 
+DRM_CARD=""
+DRM_RENDER=""
+[[ -e /dev/dri/by-path/pci-$GPU-card ]] && DRM_CARD=$(readlink -f "/dev/dri/by-path/pci-$GPU-card" 2>/dev/null || true)
+[[ -e /dev/dri/by-path/pci-$GPU-render ]] && DRM_RENDER=$(readlink -f "/dev/dri/by-path/pci-$GPU-render" 2>/dev/null || true)
+
 for fd in /proc/[0-9]*/fd/*; do
   t=$(readlink "$fd" 2>/dev/null) || continue
-  case $t in /dev/nvidia*) ;; *) continue ;; esac
-  pid=${fd#/proc/}; pid=${pid%%/*}
-  echo "  fd   pid=$pid $(rd "/proc/$pid/comm") → $t"
+  if [[ $t == /dev/nvidia* ]] || { [[ -n $DRM_CARD ]] && [[ $t == "$DRM_CARD" ]]; } || { [[ -n $DRM_RENDER ]] && [[ $t == "$DRM_RENDER" ]]; }; then
+    pid=${fd#/proc/}; pid=${pid%%/*}
+    echo "  fd   pid=$pid $(rd "/proc/$pid/comm") → $t"
+  fi
 done | sort -u
 for m in /proc/[0-9]*/maps; do
   pid=${m#/proc/}; pid=${pid%%/*}
@@ -75,7 +89,7 @@ for m in /proc/[0-9]*/maps; do
 done | sort -u | head -20
 [[ $EUID == 0 ]] || echo "  (root değil: yalnız kendi süreçlerin)"
 echo "  Not: 'map' satırları bilgi (glvnd her EGL sağlayıcısını yükler; 7.2.x'te bunlar varken GPU"
-echo "  uyuyordu). Askıyı engelleyen 'fd' satırı: /dev/nvidia0'ı açık tutan süreç (ör. Zen RDD)."
+echo "  uyuyordu). Askıyı engelleyen 'fd' satırı: /dev/nvidia* veya dGPU DRM düğümünü açık tutan süreç."
 
 echo
 echo "== 3. Boot geçmişi (son $BOOTS): RTD3 uyanma vekili"

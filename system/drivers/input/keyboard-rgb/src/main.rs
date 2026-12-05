@@ -274,7 +274,7 @@ fn usage() -> ! {
                            durum dosyası yoksa [renk] ile başlat
   off                      söndür (renk ve parlaklık KORUNUR)
   toggle                   yanıyorsa söndür, sönükse yak
-  bright <+N|-N|N>         parlaklık %% — RGB ölçekleme, kalıcı; sönükse yakar
+  bright <+N|-N|N>         parlaklık % — RGB ölçekleme, kalıcı; sönükse yakar
   auto <on|off>            firmware efektlerini aç/kapa
   anim <breathe|rainbow> [--fps N]
                            animasyon; ön planda çalışır (systemd yönetir)
@@ -412,8 +412,8 @@ fn run() -> io::Result<()> {
             let (mut base, mut pct, mut on) = (base, pct, on);
             let mut refreshed = Instant::now();
 
-            // Sonsuz döngü: systemd durdurur (ExecStopPost `auto on` ile
-            // firmware efektlerini iade eder). Sinyal yakalamaya gerek yok.
+            // Sonsuz döngü: systemd durdurur (ExecStopPost `restore` ile
+            // kayıtlı durumu geri yazar). Sinyal yakalamaya gerek yok.
             loop {
                 if refreshed.elapsed() >= Duration::from_millis(500) {
                     let (b, p, o) = load_state();

@@ -104,5 +104,24 @@ in
         }
       ];
     };
+
+    # Hoparlör DSP (priority.session = 2000) varsayılan hoparlörü geçsin; kulaklık (2500) ve
+    # USB DAC (3000) her zaman DSP hoparlörün önünde seçilsin.
+    wireplumber.extraConfig."50-hoparlor-dsp-priority" = {
+      "monitor.alsa.rules" = [
+        {
+          matches = [ { "node.name" = "alsa_output.pci-0000_65_00.6.HiFi__Speaker__sink"; } ];
+          actions.update-props."priority.session" = 500;
+        }
+        {
+          matches = [ { "node.name" = "alsa_output.pci-0000_65_00.6.HiFi__Headphones__sink"; } ];
+          actions.update-props."priority.session" = 2500;
+        }
+        {
+          matches = [ { "node.name" = "~alsa_output\\.usb-.*"; } ];
+          actions.update-props."priority.session" = 3000;
+        }
+      ];
+    };
   };
 }

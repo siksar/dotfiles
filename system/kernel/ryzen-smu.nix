@@ -1,12 +1,12 @@
-# ryzen_smu — SMU/SMN okuma kapısı (/sys/kernel/ryzen_smu_drv). Açılışta YÜKLENMEZ: 21 Eki 2026'da
-# depoda, ~/aero-eg61h'de, lib/ ve home/'da tüketici yok (grep). Paket kalır → elle: `sudo modprobe
-# ryzen_smu` (ryzenadj/pm_table denemeleri için). postPatch CachyOS ad çakışmalarını ve const
-# imzalarını düzeltir. '' '' içindeki her değişiklik modülü yeniden derletir.
+# ryzen_smu — SMU/SMN okuma kapısı (/sys/kernel/ryzen_smu_drv). Açılışta YÜKLENMEZ: PCI modalias
+# otomatik yüklemesi blacklistedKernelModules ile engelli (21 Eki 2026'da depoda tüketici yok).
+# Paket kalır → elle: `sudo modprobe ryzen_smu` (ryzenadj/pm_table denemeleri için). postPatch
+# CachyOS ad çakışmalarını ve const imzalarını düzeltir. '' '' içindeki her değişiklik modülü yeniden derletir.
 { config, ... }:
 
 let
   ryzen-smu = config.boot.kernelPackages.callPackage (
-    { fetchFromGitHub, kernel, lib, stdenv }:
+    { fetchFromGitHub, kernel, kernelModuleMakeFlags, lib, stdenv }:
     stdenv.mkDerivation {
       pname = "ryzen_smu";
       version = "unstable-2025-09-21";
@@ -19,8 +19,16 @@ let
       };
 
       nativeBuildInputs = kernel.moduleBuildDependencies ++ [ kernel.stdenv.cc ];
-      makeFlags = [
+      # modules_install ile kurulur: kernelModuleMakeFlags imzayı kmodigest'e verir, Kbuild
+      # her .ko için .ko.cer yazar ve çekirdek modules.cer'i bunlardan birleştirir (elle
+      # `install` .cer üretmez → modules türetimi düşer). extra/ yolu korunur.
+      makeFlags = kernelModuleMakeFlags ++ [
         "KERNEL_BUILD=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+        "INSTALL_MOD_PATH=${placeholder "out"}"
+        "INSTALL_MOD_DIR=extra"
+        "DEPMOD=true"
+      ] ++ lib.optionals kernel.stdenv.cc.isClang [
+        # Çekirdeğin derleyicisini izler: zixar = clang/LLVM, vanilla = GCC (linux.nix variant).
         "CC=clang"
         "LLVM=1"
       ];
@@ -61,10 +69,12 @@ let
           --replace-fail 'cpuid_ebx(0x80000001)' 'ryzen_smu_cpuid_ebx(0x80000001)'
       '';
 
-      installPhase = ''
-        install -D ryzen_smu.ko \
-          "$out/lib/modules/${kernel.modDirVersion}/extra/ryzen_smu.ko"
-      '';
+      installTargets = [ "modules_install" ];
+      installFlags = [
+        "-C"
+        "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+        "M=$(PWD)"
+      ];
 
       dontFixup = true;
 
@@ -79,4 +89,6 @@ let
 in
 {
   boot.extraModulePackages = [ ryzen-smu ];
+  # PCI modalias otomatik yüklemesini engelle; gerektiğinde `sudo modprobe ryzen_smu` elle yükler.
+  boot.blacklistedKernelModules = [ "ryzen_smu" ];
 }

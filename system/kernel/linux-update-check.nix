@@ -6,7 +6,9 @@
 let
   kver = config.boot.kernelPackages.kernel.version;
   series = lib.versions.majorMinor kver;
-  hasCachyBase = builtins.pathExists (./linux + "/0001-cachyos-base-${series}.patch");
+  hasCachyBase =
+    config.zixar.kernel.variant == "zixar"
+    && builtins.pathExists (./linux + "/0001-cachyos-base-${series}.patch");
 
   check = pkgs.writeShellApplication {
     name = "kernel-update-check";
@@ -22,6 +24,7 @@ in
     environment = {
       KERNEL_VERSION = kver;
       HAS_CACHY_BASE = if hasCachyBase then "1" else "0";
+      KERNEL_VARIANT = config.zixar.kernel.variant;
     };
     serviceConfig = {
       Type = "oneshot";

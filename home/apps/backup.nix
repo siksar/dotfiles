@@ -10,6 +10,8 @@
 # kullanıcılı makinede dosya izni yeterli sayıldı. Parola ~ içinde olduğundan anlık görüntüye de girer
 # (zaten şifreli depoda, açılamayan depoda işe yaramaz): kurtarma için parolayı ayrıca sakla.
 # Elle: `restic-gdrive snapshots`, `restic-gdrive mount ~/mnt`; tetik: `systemctl --user start restic-backups-gdrive`.
+# Pilde yedek alınmaz; zamanlayıcı pilde tetiklenirse işaret (~/.local/state/restic-gdrive/pending) kalır
+# ve makine fişe takılınca yedek kendiliğinden koşar (aşağıdaki acGate / restic-gdrive-resume).
 { config, lib, pkgs, ... }:
 
 let
@@ -19,9 +21,10 @@ let
   rcloneConf = "${config.xdg.configHome}/rclone/rclone.conf";
   stateDir = "${config.xdg.stateHome}/restic-gdrive";
   stamp = "${stateDir}/last-success";
+  pending = "${stateDir}/pending"; # pilde atlanan yedeğin işareti; fiş takılınca tüketilir
   maxAgeDays = 3;
-  # Ryoku oturumu XDG_CONFIG_HOME'u kendi katmanına çeviriyor; terminal ile servis aynı
-  # rclone.conf'u görsün diye yol sabit (--config / RCLONE_CONFIG yine üstün gelir).
+  # Eskiden XDG_CONFIG_HOME oturuma göre değişiyordu (Ryoku katmanı, kaldırıldı); terminal ile
+  # servis aynı rclone.conf'u görsün diye yol sabit kalıyor (--config / RCLONE_CONFIG yine üstün gelir).
   rclone = pkgs.symlinkJoin {
     name = "rclone-pinned";
     paths = [ pkgs.rclone ];
@@ -47,6 +50,25 @@ let
       if [ "''${mode: -2}" != "00" ]; then
         echo "restic-gdrive: ${pass} izni $mode, 600 olmalı" | systemd-cat -t restic-gdrive -p warning
         notify-send -a restic-gdrive "Yedek parolası izni gevşek" "${pass} izni $mode; chmod 600 çalıştır." || true
+      fi
+    '';
+  };
+
+  # Pil kapısı: ConditionACPower yerine (koşul sessizce atlayıp işaret bırakmıyordu, Persistent telafisi
+  # boşa gidiyordu). Pilde: "bekleyen yedek" işareti bırak, çıkış 1 = sessiz atlama (unit failed olmaz,
+  # OnFailure bildirimi yok). Fişte: işareti tüket, devam et. Fişe takılınca yeniden başlatma
+  # system/kernel/power-display.nix'teki AC olayından gelir (restic-gdrive-resume).
+  # systemd-analyze condition = ConditionACPower'ın birebir kendisi (tüm Mains aygıtlarına bakar).
+  acGate = pkgs.writeShellApplication {
+    name = "restic-gdrive-ac-gate";
+    runtimeInputs = [ pkgs.coreutils pkgs.systemd ];
+    text = ''
+      if systemd-analyze condition 'ConditionACPower=true' >/dev/null 2>&1; then
+        rm -f "${pending}"
+      else
+        mkdir -p "${stateDir}" && touch "${pending}"
+        echo "restic-gdrive: pilde, yedek atlandı; fişe takılınca koşacak" | systemd-cat -t restic-gdrive -p info
+        exit 1
       fi
     '';
   };
@@ -102,12 +124,14 @@ in
       paths = [ home ];
       exclude = [
         "${home}/.cache"
+        "${home}/.gvfs"
         "${home}/.local/share/Trash"
         "${home}/.local/share/baloo"
         "${home}/Downloads"
         "${home}/Games" # PS3 imajları; kayıtlar ~/.config/rpcs3'te
         "${home}/nixos-zixar/DLC.7z"
         "${home}/nixos-zixar/result*"
+        "${home}/nixos-zixar/*.ipsw"
 
         # Steam: oyunlar yeniden indirilir; userdata + Proton öneklerindeki kullanıcı dizinleri kalır.
         "${steam}/steamapps/common"
@@ -153,6 +177,14 @@ in
         "${home}/.config/Deezer"
         "${home}/.config/deezer-enhanced"
         "${home}/steam-*.log"
+
+        # Lutris: CONFIG_DIR=DATA_DIR olduğundan runners/ hem indirilen wine/proton'u (alt dizinler, Proton symlink'leri)
+        # hem runners/*.yml ayarlarını tutar. Önce runners/*'ın hepsi hariç, sonra "!" ile *.yml geri alınır (restic'te
+        # sonraki desen kazanır; restic 0.19.1 ile denendi: yml kaldı, alt dizinler gitti). pga.db, games/*.yml,
+        # coverart/banners yedekte kalır.
+        "${home}/.local/share/lutris/runners/*"
+        "!${home}/.local/share/lutris/runners/*.yml"
+        "${home}/.local/share/lutris/runtime"
       ];
 
       pruneOpts = [
@@ -172,15 +204,30 @@ in
   systemd.user.services.restic-backups-gdrive = {
     Unit = {
       # ConditionPathExists kaldırıldı: koşul sessizce atlıyordu. Eksikse ön kontrol (ExecCondition, çıkış 255) servisi başarısız kılar.
-      ConditionACPower = true;
+      # ConditionACPower da kalktı: pil kapısı (acGate) aynı kararı verir ama atlanan yedeği işaretler.
       OnFailure = [ "restic-gdrive-onfail.service" ];
     };
     Service = {
       Nice = 19;
       IOSchedulingClass = "idle";
       # ExecCondition: çıkış 255 = unit "failed" (1-254 sessiz atlama olurdu); ExecStartPre HM modülünün.
-      ExecCondition = [ (lib.getExe preflight) ];
+      # Sıra önemli: pil kapısı önce (pilde parola/rclone denetimi gereksiz, bildirim de üretmesin).
+      ExecCondition = [ (lib.getExe acGate) (lib.getExe preflight) ];
       ExecStartPost = [ "${markOk}" ];
+    };
+  };
+
+  # Fişe takılma tetiği: power-display.service (udev ACAD change) bunu başlatır. Pilde atlanan yedek
+  # işareti (pending) yoksa koşul sessizce atlar; varsa asıl servisi başlatır. Servis tekil olduğundan
+  # (zamanlayıcı aynı anda tetiklese de) iki yedek yan yana koşmaz. Yoklama yok: yalnız AC olayında çalışır.
+  systemd.user.services.restic-gdrive-resume = {
+    Unit = {
+      Description = "Pilde atlanan restic-gdrive yedeğini fişe takılınca başlat";
+      ConditionPathExists = pending;
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.systemd}/bin/systemctl --user start --no-block restic-backups-gdrive.service";
     };
   };
 

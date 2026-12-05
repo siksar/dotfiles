@@ -2,6 +2,8 @@
 # oyun başına kalıcı ayar: ~/.config/gamerun/<SteamAppId>.env (KEY=değer satırları).
 # Heroic (Epic/GOG/Amazon): oyun ayarı → "Wrapper command" = gamerun; Proton olarak
 # Steam'in compatibilitytools.d'deki GE/CachyOS seçilebilir.
+# Lutris (home/apps/lutris.nix): wine/linux runner'larında prefix_command=gamerun varsayılan; Steam oyunları launch
+# options'tan gamerun alır, steam runner'da prefix BOŞ (çift sarma yok); emülatörler lutris-rpcs3/lutris-shadps4 → emu-run.
 { config, pkgs, ... }:
 
 {
@@ -52,13 +54,17 @@
     # karşılaştırmasında en akıcısı FG KAPALI Performance çıkmıştı (18 Eki öğleden sonra, pencere/tam
     # ekran karışık ölçümler); aynı gece temiz ölçümle MFG 4x'e geçildi (yukarıda). Preset M FG'siz K'dan
     # pahalı (42 / 45) → K.
+    # 28 Eki 2026: dGPU (MUX) modu + OptiScaler NR açılışta kapalı → 4x'te ~150 FPS. Kullanıcı NR'yi
+    # (End/Copilot) açınca düşen kareyi telafi için dinamik ≤6x (hedef 158) seçti.
     # DLSS 5 kapalı: katman sunulan her kareyi işlerdi.
     [
       { id = "2215430"; name = "Ghost of Tsushima DIRECTOR'S CUT"; set = "style=1 workingscale=0.5"; fg = "0";
         dlss5 = "0";
-        extra = "GR_MFG=4\nGR_DLSS_PRESET=k\nGR_DLSS_DRS=ngx_dlss_sr_mode=0\n"; }
+        extra = "GR_MFG=dyn:6\nGR_DLSS_PRESET=k\nGR_DLSS_DRS=ngx_dlss_sr_mode=0\n"; }
       { id = "379430";  name = "Kingdom Come: Deliverance";        set = "style=1 workingscale=0.5"; fg = "0"; }
-      { id = "814380";  name = "Sekiro: Shadows Die Twice";        set = "style=1 workingscale=0.5"; fg = "1"; }
+      # Sekiro 1 Kas 2026: DLSS 5 açıkken oyun sürekli çöküyordu (kullanıcı) → kapalı. Smooth Motion açık kaldı.
+      { id = "814380";  name = "Sekiro: Shadows Die Twice";        set = "style=1 workingscale=0.5"; fg = "1";
+        dlss5 = "0"; }
     ]);
 
   # gamerun her oyuna yükler, GİZLİ başlar. Renk/yazı Stylix'ten (stylix.targets.mangohud).

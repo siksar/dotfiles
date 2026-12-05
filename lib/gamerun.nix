@@ -59,13 +59,24 @@ pkgs.writeShellScriptBin "gamerun" ''
   export __NV_PRIME_RENDER_OFFLOAD_PROVIDER="''${__NV_PRIME_RENDER_OFFLOAD_PROVIDER:-NVIDIA-G0}"
   export __GLX_VENDOR_LIBRARY_NAME="''${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
 
-  # ---- 2) Vulkan cihaz seçimi: varsayılan karışma (optimus katmanı listeyi filtreler) ----
-  #   GR_GPU=nvidia → yalnız dGPU   GR_GPU=igpu → yalnız iGPU
+  # ---- 2) Vulkan/EGL yalıtımı ve cihaz seçimi (optimus katmanı listeyi filtreler) ----
+  #   GR_GPU=auto|nvidia → Hyprland oturum yalıtımını (uwsm/env-hyprland) kaldır, RTX 5060 açılsın
+  #   GR_GPU=nvidia      → yalnız dGPU   GR_GPU=igpu → yalnız iGPU (oturum yalıtımı korunur)
   case "''${GR_GPU:-auto}" in
-    auto) ;;
-    nvidia) export __VK_LAYER_NV_optimus=NVIDIA_only ;;
-    igpu)   export __VK_LAYER_NV_optimus=non_NVIDIA_only ;;
-    *) gr_say "UYARI: GR_GPU=''${GR_GPU} tanınmadı (auto|nvidia|igpu) — yok sayıldı" ;;
+    auto)
+      unset VK_LOADER_DRIVERS_DISABLE VK_DRIVER_FILES VK_ICD_FILENAMES __EGL_VENDOR_LIBRARY_FILENAMES
+      ;;
+    nvidia)
+      unset VK_LOADER_DRIVERS_DISABLE VK_DRIVER_FILES VK_ICD_FILENAMES __EGL_VENDOR_LIBRARY_FILENAMES
+      export __VK_LAYER_NV_optimus=NVIDIA_only
+      ;;
+    igpu)
+      export __VK_LAYER_NV_optimus=non_NVIDIA_only
+      ;;
+    *)
+      gr_say "UYARI: GR_GPU=''${GR_GPU} tanınmadı (auto|nvidia|igpu) — yok sayıldı"
+      unset VK_LOADER_DRIVERS_DISABLE VK_DRIVER_FILES VK_ICD_FILENAMES __EGL_VENDOR_LIBRARY_FILENAMES
+      ;;
   esac
 
   # ---- 2b) Sürücü/Proton varsayılanları (hepsi :- → launch options'ta ezilebilir) ----
@@ -137,9 +148,18 @@ pkgs.writeShellScriptBin "gamerun" ''
   if [ -n "$GR_EXE" ] && ${mfgctl} opti active "$GR_EXE"; then
     export WINEDLLOVERRIDES="dxgi=n,b''${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
     unset PROTON_USE_OPTISCALER
+    # OptiScaler.ini'de dinamik MFG için ayrı üst sınır anahtarı yok (DLSSG: ForceDMFG, FramerateTargetDMFG,
+    # InterpolationCount); dyn:N → InterpolationCount=N-1. Düz dyn de DRS'in varsayılanıyla (4) hizalı.
+    # GR_MFG boşken "on": önceki off ile kapattığımız FrameGen.Enabled geri açılır (elle kapatılana dokunmaz).
     case "''${GR_MFG:-}" in
-      [2-6]|dyn) ${mfgctl} opti fg "$GR_EXE" "$GR_MFG" ''${GR_MFG_FPS:+--target-fps "$GR_MFG_FPS"} || true ;;
-      dyn:*)     ${mfgctl} opti fg "$GR_EXE" dyn ''${GR_MFG_FPS:+--target-fps "$GR_MFG_FPS"} || true ;;
+      "")        ${mfgctl} opti fg "$GR_EXE" on || true ;;
+      off|0|1)   ${mfgctl} opti fg "$GR_EXE" off || true
+                 gr_say "OptiScaler FG kapatıldı (GR_MFG=$GR_MFG)" ;;
+      [2-6])     ${mfgctl} opti fg "$GR_EXE" "$GR_MFG" ''${GR_MFG_FPS:+--target-fps "$GR_MFG_FPS"} || true ;;
+      dyn|dyn:[2-6])
+        GR_M="''${GR_MFG#dyn}"; GR_M="''${GR_M#:}"
+        ${mfgctl} opti fg "$GR_EXE" "dyn:''${GR_M:-4}" ''${GR_MFG_FPS:+--target-fps "$GR_MFG_FPS"} || true
+        gr_say "OptiScaler'da dinamik MFG üst sınır anahtarı yok: ≤ ''${GR_M:-4}x için DLSSG.InterpolationCount=$((''${GR_M:-4} - 1)) yazıldı''${GR_MFG_FPS:+ (hedef FPS verildiği için OptiScaler çarpanı kendi seçebilir)}" ;;
     esac
     GR_OPTI=1
   fi
@@ -236,10 +256,13 @@ pkgs.writeShellScriptBin "gamerun" ''
   if [ "$GR_LSFG" != "0" ]; then
     GR_LSDLL="''${LSFGVK_DLL_PATH:-}"
     if [ -z "$GR_LSDLL" ]; then
-      for GR_L in "$HOME/.local/share/Steam/steamapps" $(${pkgs.gnused}/bin/sed -n 's/^\s*"path"\s*"\(.*\)"/\1\/steamapps/p' \
-          "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf" 2>/dev/null); do
+      # Satır satır okunur: boşluklu kütüphane yolu parçalanmasın.
+      GR_LIBS=$(printf '%s\n' "$HOME/.local/share/Steam/steamapps"
+          ${pkgs.gnused}/bin/sed -n 's/^\s*"path"\s*"\(.*\)"/\1\/steamapps/p' \
+          "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf" 2>/dev/null)
+      while IFS= read -r GR_L; do
         [ -e "$GR_L/common/Lossless Scaling/Lossless.dll" ] && { GR_LSDLL="$GR_L/common/Lossless Scaling/Lossless.dll"; break; }
-      done
+      done <<< "$GR_LIBS"
     fi
     if [ -z "$GR_LSDLL" ] || [ ! -e "$GR_LSDLL" ]; then
       gr_say "lsfg atlandı: Lossless.dll yok (Steam → Lossless Scaling kur ya da LSFGVK_DLL_PATH ver)"

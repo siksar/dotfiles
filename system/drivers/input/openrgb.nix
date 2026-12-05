@@ -34,6 +34,9 @@ in
     partOf = [ "graphical-session.target" ];
     serviceConfig = {
       Type = "oneshot";
+      # Fare takılı değilken oturum açılışında "Cannot find device" ile düşmesin;
+      # takılınca udev kuralı servisi yeniden tetikler.
+      ExecCondition = "${pkgs.bash}/bin/sh -c '${pkgs.gnugrep}/bin/grep -qsx 22d4 /sys/bus/usb/devices/*/idVendor'";
       ExecStart = "${openrgb-aero}/bin/openrgb --noautoconnect -d 'Glorious Model I' -m ${mouseMode}${mouseColor}";
     };
   };

@@ -22,6 +22,7 @@
 set -u
 
 MODE="${1:-capped}"
+case "$MODE" in capped|uncapped) ;; *) echo "kullanim: $0 capped|uncapped" >&2; exit 2;; esac
 BURN="${BURN:-}"
 OUT="${OUT:-/tmp/tclt-probe}"
 mkdir -p "$OUT"
@@ -88,7 +89,8 @@ cleanup() {
   echo "  EC TCLT@0x8C = $(read_tclt)  (EC'nin kendi degeri; 95 olmali)"
   echo "  fan_mode = $(cat $(echo /sys/bus/wmi/devices/ABBC0F75-*/fan_mode) 2>/dev/null)"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 
 # ------------------------------------------------------- 0) DPTT varlik probu
 echo
@@ -165,7 +167,7 @@ if [ "$MODE" = "capped" ]; then
   echo "   Setpoint'i 70'e cekiyoruz: DPTT calisiyorsa Tctl 70'e INMELI."
   echo "   Yuk: 16 thread AVX-512, 150 s kesintisiz."
   CSV="$OUT/capped.csv"
-  start_load 16 160
+  start_load 16 185
   echo "   (yuk basladi, 8 s oturma payi)"; sleep 8
   # 0-40 taban(95) | 40-90 setpoint 70 | 90-140 geri 95
   staircase "$CSV" 140 "40:70 90:95"
@@ -190,7 +192,7 @@ if [ "$MODE" = "uncapped" ]; then
   set_cap "$CPUMAX"
   echo "   tavan: $CAP_ORIG -> $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq)"
   CSV="$OUT/uncapped.csv"
-  start_load 16 220
+  start_load 16 250
   echo "   (yuk basladi, 10 s oturma payi)"; sleep 10
   # 0-50 taban(95) | 50-100 -> 90 | 100-150 -> 85 | 150-200 -> 95 (geri)
   staircase "$CSV" 200 "50:90 100:85 150:95"

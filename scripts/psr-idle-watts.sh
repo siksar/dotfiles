@@ -31,7 +31,7 @@ DUR=${DUR:-30}; IVL=${IVL:-1}; LEAD=${LEAD:-10}; NOPSR=${NOPSR:-0}; PSRPOLL=${PS
 st_a=?; st_b=?
 
 BAT=/sys/class/power_supply/BAT1
-GPU=/sys/class/drm/card1/device/gpu_busy_percent
+GPU=/sys/bus/pci/devices/0000:65:00.0/gpu_busy_percent
 PSRDIR=/sys/kernel/debug/dri/0000:65:00.0/eDP-1
 
 # --- ön koşullar -----------------------------------------------------------
@@ -79,13 +79,13 @@ for ((i=0; i<N; i++)); do
   read -r c < $BAT/current_now
   read -r v < $BAT/voltage_now
   MW+=( $(( c * v / 1000000000 )) )          # µA×µV = pW → /1e9 = mW
-  if read -r g < $GPU 2>/dev/null; then gsum=$((gsum+g)); gn=$((gn+1)); fi
+  if read -r g 2>/dev/null < $GPU; then gsum=$((gsum+g)); gn=$((gn+1)); fi
   # psr_state POLL'U VARSAYILAN OLARAK KAPALI (27 Ağu 2026). Sürücüde bu dosyanın
   # okuması, okumadan ÖNCE `dc_allow_idle_optimizations(dc, false)` çağırıyor —
   # yani her poll idle optimizasyonlarını kapatıyor ve ölçtüğün şeyi yok ediyor.
   # Saniyede bir okumak ölçümü yukarı taşır. PSRPOLL=1 ile açılabilir, ama o zaman
   # aldığın watt rakamı "PSR poll edilirken" rakamıdır, temiz taban DEĞİLDİR.
-  if ((PSR)) && ((PSRPOLL)); then read -r s < "$PSRDIR/psr_state" 2>/dev/null && STATES+=("$s"); fi
+  if ((PSR)) && ((PSRPOLL)); then read -r s 2>/dev/null < "$PSRDIR/psr_state" && STATES+=("$s"); fi
   nap "$IVL"
 done
 

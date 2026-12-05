@@ -19,7 +19,9 @@
 # Birden çok `record` (oyun oturumu, derleme, gündelik kullanım) ayrı dosyaya yazılır; `profile`
 # hepsini birleştirir — tek tip yük profili o yüke aşırı uydurur. Ham veri ~/.cache/kernel-afdo
 # altında (diskte; /tmp tmpfs). Profil, onu üreten derlemeye bağlıdır: büyük çekirdek bump'ında
-# (7.3 → 7.4) linux/kernel.afdo'yu sil, profilsiz derle, yeniden topla.
+# (7.3 → 7.4) linux/kernel.afdo'yu VE ~/.cache/kernel-afdo/perf-* kayıtlarını sil, profilsiz
+# derle, yeniden topla. Her kaydın yanına vmlinux build-id'si (perf-*.data.buildid) yazılır;
+# `profile` çalışan çekirdekle uyuşmayan veya yan dosyası olmayan kaydı atlar.
 set -euo pipefail
 
 FLAKE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -65,16 +67,22 @@ booted_vmlinux() {
   echo "$dev/vmlinux"
 }
 
+# vmlinux'un ELF build-id'si (derleyiciyle aynı llvm-readelf).
+buildid() {
+  local llvm
+  llvm="$(tool llvmPackages_22.llvm)"
+  "$llvm/bin/llvm-readelf" -n "$1" | awk '/Build ID/ {print $3}'
+}
+
 check() {
   # grep -q boruda erken çıkar → yazan taraf SIGPIPE (141) alır, pipefail tüm hattı düşürür.
   grep -qw amd_lbr_v2 /proc/cpuinfo || die "amd_lbr_v2 yok: dal yığını örneklenemez"
   zcat /proc/config.gz | grep -x 'CONFIG_AUTOFDO_CLANG=y' >/dev/null \
     || die "çalışan çekirdek AUTOFDO_CLANG=y değil: linux.nix'le derleyip boot et"
 
-  local vml llvm want
+  local vml want
   vml="$(booted_vmlinux)"
-  llvm="$(tool llvmPackages_22.llvm)"
-  want="$("$llvm/bin/llvm-readelf" -n "$vml" | awk '/Build ID/ {print $3}')"
+  want="$(buildid "$vml")"
   [ -n "$want" ] || die "vmlinux'ta build-id yok"
   # /sys/kernel/notes ham ELF notları; build-id baytları içinde geçmeli.
   od -An -v -tx1 /sys/kernel/notes | tr -d ' \n' | grep "$want" >/dev/null \
@@ -87,8 +95,9 @@ check() {
 record() {
   [ "$(id -u)" -eq 0 ] || die "record root ister (sistem geneli -a ve :k olayları): sudo ile çalıştır"
   check >/dev/null
-  local perf data
+  local perf data bid
   perf="$(tool perf)/bin/perf"
+  bid="$(buildid "$(booted_vmlinux)")"
   install -d -o "$USER_NAME" -m 0755 "$DIR"
   data="$DIR/perf-$(date +%Y%m%d-%H%M%S).data"
   # Ctrl-C yalnız perf'i bitirsin: işleyici kurulu trap'te bash çocuğu bekleyip devam eder
@@ -106,7 +115,8 @@ record() {
     echo "kernel-afdo: $secs s örnekleniyor → $data (Ctrl-C erken bitirir)"
     "$perf" record -e "$EVENT" -c "$PERIOD" -a -N -b -o "$data" -- sleep "$secs" || true
   fi
-  chown "$USER_NAME" "$data"
+  echo "$bid" > "$data.buildid"
+  chown "$USER_NAME" "$data" "$data.buildid"
   ls -lh "$data"
 }
 
@@ -119,14 +129,21 @@ profile() {
     [ -r "$f" ] || die "$f okunamıyor (root'ta kalmış): sudo chown $USER_NAME '$f'"
   done
 
-  local vml llvm perf parts=() f p
+  local vml llvm perf parts=() f p bid
   vml="$(booted_vmlinux)"
+  bid="$(buildid "$vml")"
   llvm="$(tool llvmPackages_22.llvm)"
   perf="$(tool perf)"
   # llvm-profgen kayıtları `perf script` ile okur → perf PATH'te olmalı.
   export PATH="$perf/bin:$llvm/bin:$PATH"
 
   for f in "${files[@]}"; do
+    # Kayıt, çalışan çekirdeğin vmlinux'uyla aynı derlemeden mi? Değilse llvm-profgen yanlış
+    # adresleri eşler ya da eski .afdo yeni profile karışır.
+    if [ "$(cat "$f.buildid" 2>/dev/null || true)" != "$bid" ]; then
+      echo "kernel-afdo: UYARI: $f çalışan çekirdekle ($bid) eşleşmiyor ya da .buildid yok; atlandı" >&2
+      continue
+    fi
     p="${f%.data}.afdo"
     if [ ! -s "$p" ] || [ "$p" -ot "$f" ]; then
       echo "kernel-afdo: $f → $p"
@@ -135,6 +152,7 @@ profile() {
     parts+=("$p")
   done
 
+  [ ${#parts[@]} -gt 0 ] || die "çalışan çekirdekle eşleşen kayıt yok: sudo $0 record"
   llvm-profdata merge --sample --extbinary -o "$OUT" "${parts[@]}"
   llvm-profdata show --sample "$OUT" 2>/dev/null | head -n 8 || true
   ls -lh "$OUT"
@@ -147,5 +165,5 @@ case "${1:-}" in
   check)   check ;;
   record)  shift; record "$@" ;;
   profile) profile ;;
-  *) sed -n '2,24p' "$0"; exit 1 ;;
+  *) sed -n '2,26p' "$0"; exit 1 ;;
 esac

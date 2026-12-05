@@ -6,12 +6,7 @@
 
   programs.helium = {
     enable = true;
-
-    # Kullanıcı seviyesi policy'leri Chromium güvenilir okumaz; zorunlu olan upstream nixosModules'a.
-    policies = {
-      MetricsReportingEnabled     = false;
-      DefaultBrowserSettingEnabled = false;
-      BackgroundModeEnabled       = false;
-    };
+    # Policy'ler burada değil: ikili yalnız /etc/chromium/policies okur, kullanıcı dizinini
+    # görmez (system/desktop/theme.nix).
   };
 }
